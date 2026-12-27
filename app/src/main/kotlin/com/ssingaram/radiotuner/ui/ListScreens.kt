@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -57,9 +58,9 @@ fun StationsScreen(vm: TunerViewModel, now: Now) {
             f.error -> Notice("The station list didn't load", "Check your connection and try again. Your favourites still work.", "Try again", vm::retry)
             f.results.isEmpty() && !f.loading -> Notice("No stations found", if (f.country.isNotEmpty()) "Try another word, or search every country." else "Try a shorter name or a different genre.",
                 if (f.country.isNotEmpty()) "Search all countries" else null) { vm.setCountry(null) }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), remember(f.results) { LazyListState() }, contentPadding = PaddingValues(8.dp)) {
                 items(f.results, { it.id }) { s ->
-                    ListRow(s.name, s.details, s.icon, true, now.mediaId == s.mediaId, { vm.playStation(f.results, s) }) {
+                    ListRow(s.name, s.describe(f.country.isEmpty()), s.icon, true, now.mediaId == s.mediaId, { vm.playStation(f.results, s) }) {
                         FavouriteButton(favs.any { it.id == s.id }, s.name) { vm.store.toggleFavourite(s) }
                     }
                 }

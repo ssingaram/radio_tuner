@@ -19,9 +19,11 @@ data class Station(
     val hls: Boolean = false,
 ) {
     val mediaId get() = "st:$id"
-    val details: String
-        get() = listOfNotNull(
-            country.ifBlank { null },
+    val details: String get() = describe(true)
+
+    fun describe(withCountry: Boolean): String =
+        listOfNotNull(
+            country.takeIf { withCountry && it.isNotBlank() },
             listOfNotNull(codec.takeIf { it.isNotBlank() && it != "UNKNOWN" }, bitrate.takeIf { it > 0 }?.let { "$it kbps" })
                 .joinToString(" ").ifBlank { null },
             tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }.take(2).joinToString(", ").ifBlank { null },

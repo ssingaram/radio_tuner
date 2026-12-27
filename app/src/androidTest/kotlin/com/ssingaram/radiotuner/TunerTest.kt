@@ -92,7 +92,7 @@ class TunerTest {
     @Test fun stationPlaysWithTitlesAndEqChangesTheSound() {
         play()
         until("song title") { browser.mediaMetadata.title.toString() == radio.title }
-        assertEquals("Test FM", browser.mediaMetadata.station.toString())
+        assertEquals("Test FM", main { browser.mediaMetadata.station.toString() })
         radio.title = "Test Artist - Second Song"
         until("next song title", 40_000) { browser.mediaMetadata.title.toString() == radio.title }
         assertTrue("still playing after title change", main { browser.isPlaying })
@@ -182,7 +182,7 @@ class TunerTest {
         main { app.tuner.eq.load("Living room") }
         shot("1-tuner")
         tap("Search"); Thread.sleep(6000); shot("2-search")
-        device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = "jazz"; Thread.sleep(6000); shot("3-search-jazz"); device.pressBack() }
+        device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = "jazz"; Thread.sleep(6000); shot("3-search-jazz") }
         tap("Equalizer"); shot("4-eq-10band")
         main { app.tuner.eq.load("Car") }
         tap("Parametric"); shot("5-eq-parametric")

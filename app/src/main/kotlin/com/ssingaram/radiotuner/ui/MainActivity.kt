@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +66,8 @@ private fun TunerRoot(vm: TunerViewModel, first: Tab) {
     val snack = remember { SnackbarHostState() }
     val message by vm.messages.collectAsStateWithLifecycle()
     LaunchedEffect(message) { message?.let { vm.messages.value = null; snack.showSnackbar(it) } }
+
+    BackHandler(tab != Tab.TUNER) { tab = Tab.TUNER }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Deck.chassis)) {
         val wide = maxWidth >= 720.dp
