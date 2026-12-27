@@ -61,9 +61,12 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
-          test -n "$SIGNING_KEY" || { echo "::error::SIGNING_KEY secret is missing"; exit 1; }
-          echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
-          export SIGNING_KEY_FILE="$RUNNER_TEMP/key.p12"
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+            export SIGNING_KEY_FILE="$RUNNER_TEMP/key.p12"
+          else
+            echo "::warning::No SIGNING_KEY secret: this APK has a one-off signature, so the next release needs an uninstall first."
+          fi
           ./gradlew :app:assembleRelease
           V="$(cat VERSION).$RELEASE_NUMBER"
           mv app/build/outputs/apk/release/app-release.apk "RadioTuner-$V.apk"
