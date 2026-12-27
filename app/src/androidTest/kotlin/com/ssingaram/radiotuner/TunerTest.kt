@@ -52,7 +52,7 @@ class TunerTest {
 
     private fun until(what: String, ms: Long = 20_000, f: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + ms
-        while (!main(f)) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); Thread.sleep(100) }
+        while (!main(f)) { assertTrue("Timed out: $what; " + main { "state ${browser.playbackState} play ${browser.playWhenReady} pos ${browser.currentPosition} items ${browser.mediaItemCount} err ${browser.playerError?.errorCodeName} ${browser.playerError?.cause} title ${browser.mediaMetadata.title} eq ${app.tuner.store.eqName.value}" }, SystemClock.elapsedRealtime() < end); Thread.sleep(100) }
     }
 
     @Before fun setUp() {

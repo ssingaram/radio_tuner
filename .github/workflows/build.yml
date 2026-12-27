@@ -38,6 +38,13 @@ jobs:
           profile: pixel_7
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/emulator.sh
+      - name: Keep the screenshots on a side branch
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/pics" && cp shots/*.png "$RUNNER_TEMP/pics/" 2>/dev/null || exit 0
+          cd "$RUNNER_TEMP/pics" && git init -q -b screenshots && git add . 
+          git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Screens from ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
