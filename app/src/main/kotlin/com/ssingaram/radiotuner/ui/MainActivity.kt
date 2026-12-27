@@ -80,7 +80,10 @@ private fun TunerRoot(vm: TunerViewModel, first: Tab) {
                 }
                 Spacer(Modifier.weight(1f))
             }
-            Scaffold(Modifier.weight(1f), containerColor = Deck.chassis, snackbarHost = { SnackbarHost(snack) }, bottomBar = {
+            Scaffold(Modifier.weight(1f), containerColor = Deck.chassis,
+                // The side rail already clears the camera cutout on its edge.
+                contentWindowInsets = if (wide) WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End + WindowInsetsSides.Bottom) else ScaffoldDefaults.contentWindowInsets,
+                snackbarHost = { SnackbarHost(snack) }, bottomBar = {
                 Column(Modifier.background(Deck.panel)) {
                     if (tab != Tab.TUNER && now.mediaId != null) MiniPlayer(now, vm) { tab = Tab.TUNER }
                     if (!wide) NavigationBar(containerColor = Deck.panel, tonalElevation = 0.dp) {

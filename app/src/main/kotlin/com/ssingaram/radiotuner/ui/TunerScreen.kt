@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -120,7 +121,7 @@ private fun DisplayPanel(vm: TunerViewModel, now: Now, recordingSince: Long) {
             val sub = now.error ?: now.song.ifBlank { if (now.mediaId == null) "Pick a station or a track to start" else "" }
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.titleMedium, color = if (now.error != null) Deck.record else Deck.lamp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Canvas(Modifier.fillMaxWidth().height(170.dp).clearAndSetSemantics { }) {
+        Canvas(Modifier.fillMaxWidth().height(if (LocalConfiguration.current.screenHeightDp < 480) 84.dp else 170.dp).clearAndSetSemantics { }) {
             val h = size.height - 20.dp.toPx()
             frequencyGrid(m, h)
             spectrumBars(r, h, 0.75f)
