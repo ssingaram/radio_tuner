@@ -55,6 +55,11 @@ class TunerTest {
         while (!main(f)) { assertTrue("Timed out: $what; " + main { "state ${browser.playbackState} play ${browser.playWhenReady} pos ${browser.currentPosition} items ${browser.mediaItemCount} err ${browser.playerError?.errorCodeName} ${browser.playerError?.cause} title ${browser.mediaMetadata.title} eq ${app.tuner.store.eqName.value}" }, SystemClock.elapsedRealtime() < end); Thread.sleep(100) }
     }
 
+    private fun openApp() {
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        assertNotNull("app opens", device.wait(Until.findObject(By.text("Radio Tuner")), 20_000))
+    }
+
     @Before fun setUp() {
         radio = FakeStation(ins.context.assets.open("tone.mp3").readBytes())
         station = Station("own-test", "Test FM", radio.url, "Singapore", "MP3", 128)
@@ -63,6 +68,7 @@ class TunerTest {
             app.tuner.store.eq.set(EqSettings()); app.tuner.store.eqName.set("Flat"); app.tuner.store.eqAside.set(null)
             app.tuner.store.favourites.set(emptyList()); app.tuner.store.stationEq.set(emptyMap()); app.tuner.store.savedEqs.set(emptyList())
         }
+        openApp() // Android 15 gives sound only to apps that are open or already playing.
         val f = main { MediaBrowser.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync() }
         browser = f.get(20, TimeUnit.SECONDS)
     }
@@ -152,8 +158,6 @@ class TunerTest {
     }
 
     @Test fun systemWideEqualizerStarts() {
-        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        Thread.sleep(2000)
         main { app.tuner.store.systemEq.set(SystemEqMode.ALL_SOUND); SystemEqService.sync(app) }
         until("status") { SystemEqService.status.value.isNotBlank() }
         val s = SystemEqService.status.value
@@ -174,8 +178,6 @@ class TunerTest {
             app.tuner.store.country.set("SG")
         }
         play()
-        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        device.wait(Until.findObject(By.text("Favourites")), 10_000)
         Thread.sleep(2500)
         main { app.tuner.eq.load("Living room") }
         shot("1-tuner")
