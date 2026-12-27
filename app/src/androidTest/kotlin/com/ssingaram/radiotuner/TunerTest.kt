@@ -1,0 +1,195 @@
+package com.ssingaram.radiotuner
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.os.SystemClock
+import androidx.media3.common.C
+import androidx.media3.session.MediaBrowser
+import androidx.media3.session.SessionToken
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.ssingaram.radiotuner.core.EqSettings
+import com.ssingaram.radiotuner.core.SpectrumAnalyzer
+import com.ssingaram.radiotuner.data.RecordFormat
+import com.ssingaram.radiotuner.data.Station
+import com.ssingaram.radiotuner.data.SystemEqMode
+import com.ssingaram.radiotuner.service.PlaybackService
+import com.ssingaram.radiotuner.service.SystemEqService
+import com.ssingaram.radiotuner.service.toItem
+import com.ssingaram.radiotuner.ui.MainActivity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.TimeUnit
+
+/** End-to-end checks on a real Android system: real decoder, real output, real files. */
+@RunWith(AndroidJUnit4::class)
+class TunerTest {
+    @get:Rule val perms: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+    private val ins = InstrumentationRegistry.getInstrumentation()
+    private val app: Context = ins.targetContext
+    private val device = UiDevice.getInstance(ins)
+    private lateinit var radio: FakeStation
+    private lateinit var browser: MediaBrowser
+    private lateinit var station: Station
+
+    private fun <T> main(f: () -> T): T { var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
+
+    private fun until(what: String, ms: Long = 20_000, f: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + ms
+        while (!main(f)) { assertTrue("Timed out: $what", SystemClock.elapsedRealtime() < end); Thread.sleep(100) }
+    }
+
+    @Before fun setUp() {
+        radio = FakeStation(ins.context.assets.open("tone.mp3").readBytes())
+        station = Station("own-test", "Test FM", radio.url, "Singapore", "MP3", 128)
+        main {
+            app.tuner.radio.remember(listOf(station))
+            app.tuner.store.eq.set(EqSettings()); app.tuner.store.eqName.set("Flat"); app.tuner.store.eqAside.set(null)
+            app.tuner.store.favourites.set(emptyList()); app.tuner.store.stationEq.set(emptyMap()); app.tuner.store.savedEqs.set(emptyList())
+        }
+        val f = main { MediaBrowser.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync() }
+        browser = f.get(20, TimeUnit.SECONDS)
+    }
+
+    @After fun tearDown() { main { browser.stop(); browser.clearMediaItems(); browser.release() }; radio.close() }
+
+    private fun play() {
+        main { browser.setMediaItem(station.toItem()); browser.prepare(); browser.play() }
+        until("station plays") { browser.isPlaying && browser.currentPosition > 1500 }
+    }
+
+    /** Level in dB of the loudest band around [hz] in what is being heard. */
+    private fun heard(hz: Double): Float {
+        val a = SpectrumAnalyzer(); val l = FloatArray(a.size); val r = FloatArray(a.size); val o = FloatArray(a.bands)
+        val s = app.tuner.eq.scope
+        s.read(l, r, app.tuner.eq.aheadUs * s.sampleRate / 1_000_000); a.compute(l, r, s.sampleRate, o)
+        val b = (Math.log10(hz / 20) / 3 * a.bands).toInt()
+        return maxOf(o[b - 1], o[b], o[b + 1])
+    }
+
+    @Test fun stationPlaysWithTitlesAndEqChangesTheSound() {
+        play()
+        until("song title") { browser.mediaMetadata.title.toString() == radio.title }
+        assertEquals("Test FM", browser.mediaMetadata.station.toString())
+        radio.title = "Test Artist - Second Song"
+        until("next song title", 40_000) { browser.mediaMetadata.title.toString() == radio.title }
+        assertTrue("still playing after title change", main { browser.isPlaying })
+        val before = heard(1000.0)
+        assertTrue("1 kHz tone is heard, $before dB", before > -30)
+        main { app.tuner.eq.edit { it.copy(graphic = List(10) { i -> if (i == 5) -12f else 0f }) } }
+        Thread.sleep(3500)
+        assertEquals("12 dB cut at 1 kHz", before - 12f, heard(1000.0), 0.7f)
+        assertEquals("MP3", PlaybackService.format.value?.codec)
+    }
+
+    private fun record(f: RecordFormat, ms: Long): com.ssingaram.radiotuner.data.Track {
+        main { app.tuner.store.recordFormat.set(f); PlaybackService.toggleRecording(app) }
+        until("recording starts") { app.tuner.recorder.status.value.active }
+        Thread.sleep(ms)
+        main { PlaybackService.toggleRecording(app) }
+        until("recording ends") { !app.tuner.recorder.status.value.active }
+        runBlocking { app.tuner.music.refresh() }
+        return app.tuner.music.tracks.value.first { it.isRecording }
+    }
+
+    private fun check(t: com.ssingaram.radiotuner.data.Track, mime: String, ms: Long) {
+        val x = MediaExtractor(); x.setDataSource(app, t.uri, null)
+        assertEquals(mime, x.getTrackFormat(0).getString(MediaFormat.KEY_MIME)); x.release()
+        val m = MediaMetadataRetriever(); m.setDataSource(app, t.uri)
+        val d = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong(); m.release()
+        assertTrue("length $d, expected about $ms", d in ms - 1200..ms + 1500)
+    }
+
+    @Test fun recordingsAreSavedAndPlayable() {
+        play()
+        val raw = record(RecordFormat.ORIGINAL, 5000)
+        assertTrue(raw.fileName, raw.fileName.endsWith(".mp3")); check(raw, "audio/mpeg", 5000)
+        val wav = record(RecordFormat.WITH_EQ, 4000)
+        assertTrue(wav.fileName, wav.fileName.endsWith(".wav")); check(wav, "audio/raw", 4000)
+        // Then play the recording back as a local file.
+        main { browser.setMediaItem(raw.toItem()); browser.prepare(); browser.play() }
+        until("file plays") { browser.isPlaying && browser.currentPosition > 1000 && browser.duration != C.TIME_UNSET }
+        assertTrue("file is heard", heard(1000.0) > -30)
+        main { browser.stop() }
+        runBlocking { assertTrue(app.tuner.music.delete(raw)); assertTrue(app.tuner.music.delete(wav)) }
+    }
+
+    @Test fun carBrowsingAndFavourites() {
+        main { app.tuner.store.toggleFavourite(station) }
+        val root = main { browser.getLibraryRoot(null) }.get(10, TimeUnit.SECONDS).value!!
+        val top = main { browser.getChildren(root.mediaId, 0, 50, null) }.get(10, TimeUnit.SECONDS).value!!
+        assertEquals(listOf("Favourites", "Recent", "Popular", "Music", "Recordings"), top.map { it.mediaMetadata.title.toString() })
+        val fav = main { browser.getChildren(top[0].mediaId, 0, 50, null) }.get(10, TimeUnit.SECONDS).value!!
+        assertEquals("Test FM", fav.single().mediaMetadata.title.toString())
+    }
+
+    @Test fun savedEqFollowsItsStation() {
+        main {
+            app.tuner.store.saveEq("My talk", EqSettings(graphic = List(10) { 3f }))
+            app.tuner.store.attachEq(station.id, "My talk")
+        }
+        play()
+        assertEquals("My talk", app.tuner.store.eqName.value)
+        val other = station.copy(id = "own-other", name = "Other")
+        main { app.tuner.radio.remember(listOf(other)); browser.setMediaItem(other.toItem()); browser.prepare(); browser.play() }
+        until("own setting returns") { app.tuner.store.eqName.value == "Flat" }
+    }
+
+    @Test fun systemWideEqualizerStarts() {
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        Thread.sleep(2000)
+        main { app.tuner.store.systemEq.set(SystemEqMode.ALL_SOUND); SystemEqService.sync(app) }
+        until("status") { SystemEqService.status.value.isNotBlank() }
+        val s = SystemEqService.status.value
+        main { app.tuner.store.systemEq.set(SystemEqMode.OFF); SystemEqService.sync(app) }
+        assertEquals("On for everything this phone plays", s)
+        until("stops") { SystemEqService.status.value.isBlank() }
+    }
+
+    private fun shot(name: String) { Thread.sleep(900); device.executeShellCommand("screencap -p /sdcard/Download/$name.png") }
+    private fun tap(text: String) { val o = device.wait(Until.findObject(By.text(text)), 8000); assertNotNull("“$text” is on screen", o); o.click() }
+
+    /** Walks every screen with the live station directory and keeps pictures for review. */
+    @Test fun zScreens() {
+        main {
+            app.tuner.store.favourites.set(listOf(station, station.copy(id = "own-b", name = "Kiss92 (sample)"), station.copy(id = "own-c", name = "Symphony 924 (sample)"), station.copy(id = "own-d", name = "Oli 968 (sample)")))
+            app.tuner.store.saveEq("Living room", EqSettings(graphic = listOf(4f, 3f, 1f, 0f, -1f, 0f, 1f, 2f, 2f, 1f)))
+            app.tuner.store.saveEq("Car", EqSettings(parametricOn = true, graphicOn = false, bands = EqSettings.DEFAULT_BANDS.mapIndexed { i, b -> b.copy(gainDb = listOf(4f, -3f, 0f, 2.5f, 3f)[i]) }))
+            app.tuner.store.country.set("SG")
+        }
+        play()
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.wait(Until.findObject(By.text("Favourites")), 10_000)
+        Thread.sleep(2500)
+        main { app.tuner.eq.load("Living room") }
+        shot("1-tuner")
+        tap("Search"); Thread.sleep(6000); shot("2-search")
+        device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = "jazz"; Thread.sleep(6000); shot("3-search-jazz"); device.pressBack() }
+        tap("Equalizer"); shot("4-eq-10band")
+        main { app.tuner.eq.load("Car") }
+        tap("Parametric"); shot("5-eq-parametric")
+        tap("Favourites"); shot("6-fav-stations")
+        tap("Equalizer settings"); shot("7-fav-eq")
+        tap("Music"); shot("8-music")
+        tap("Tuner"); Thread.sleep(500)
+        main { app.tuner.recorder.messageShown() }
+        tap("Radio Tuner"); shot("9-tuner-again")
+        device.setOrientationLeft(); Thread.sleep(2000); shot("10-landscape"); device.setOrientationNatural()
+    }
+}

@@ -1,0 +1,65 @@
+package com.ssingaram.radiotuner.core
+
+enum class FilterType(val label: String, val usesGain: Boolean) {
+    PEAK("Peak", true),
+    LOW_SHELF("Low shelf", true),
+    HIGH_SHELF("High shelf", true),
+    HIGH_PASS("High pass", false),
+    LOW_PASS("Low pass", false),
+    NOTCH("Notch", false),
+}
+
+data class ParamBand(
+    val type: FilterType = FilterType.PEAK,
+    val freq: Float = 1000f,
+    val gainDb: Float = 0f,
+    val q: Float = 1f,
+    val enabled: Boolean = true,
+)
+
+/** Everything the equalizer needs. The graphic and parametric sections run in series. */
+data class EqSettings(
+    val enabled: Boolean = true,
+    val graphicOn: Boolean = true,
+    val graphic: List<Float> = FLAT_GRAPHIC,
+    val parametricOn: Boolean = false,
+    val bands: List<ParamBand> = DEFAULT_BANDS,
+    val autoPreamp: Boolean = true,
+    val preampDb: Float = 0f,
+) {
+    companion object {
+        const val MAX_GAIN = 12f
+        const val MAX_BANDS = 12
+        const val MIN_FREQ = 20f
+        const val MAX_FREQ = 20000f
+        const val MIN_Q = 0.2f
+        const val MAX_Q = 12f
+
+        /** ISO octave centres. */
+        val GRAPHIC_FREQS = listOf(31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
+        val FLAT_GRAPHIC: List<Float> = List(10) { 0f }
+        val DEFAULT_BANDS = listOf(
+            ParamBand(FilterType.LOW_SHELF, 80f, 0f, 0.7f),
+            ParamBand(FilterType.PEAK, 250f, 0f, 1f),
+            ParamBand(FilterType.PEAK, 1000f, 0f, 1f),
+            ParamBand(FilterType.PEAK, 3500f, 0f, 1f),
+            ParamBand(FilterType.HIGH_SHELF, 10000f, 0f, 0.7f),
+        )
+    }
+}
+
+object BuiltInPresets {
+    private fun g(vararg v: Double) = EqSettings(graphic = v.map { it.toFloat() })
+    val all: List<Pair<String, EqSettings>> = listOf(
+        "Flat" to g(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        "Bass lift" to g(5.0, 4.5, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        "Clear speech" to g(-6.0, -4.0, -2.0, -1.0, 0.0, 2.0, 3.5, 3.0, 1.0, 0.0),
+        "Warm" to g(2.0, 2.5, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -2.0, -2.5),
+        "Rock" to g(4.0, 3.0, 1.5, -0.5, -1.0, 0.0, 1.5, 2.5, 3.0, 3.0),
+        "Pop" to g(-0.5, 1.0, 2.0, 2.0, 1.0, 0.0, 0.5, 1.0, 1.5, 1.5),
+        "Jazz" to g(2.0, 1.5, 1.0, 1.0, -0.5, -0.5, 0.0, 1.0, 2.0, 2.5),
+        "Classical" to g(1.5, 1.0, 0.5, 0.0, 0.0, 0.0, -0.5, 0.5, 1.5, 2.0),
+        "Late night" to g(-5.0, -3.0, -1.0, 0.5, 1.5, 1.5, 1.0, 0.0, -1.5, -3.0),
+        "Low-bitrate rescue" to g(1.5, 2.0, 1.0, 0.0, 0.0, 0.5, 0.5, -1.0, -2.5, -4.0),
+    )
+}

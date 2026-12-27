@@ -1,0 +1,69 @@
+package com.ssingaram.radiotuner.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import com.ssingaram.radiotuner.core.EqSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class RecordFormat { ORIGINAL, WITH_EQ }
+enum class SystemEqMode { OFF, ALL_SOUND, PER_APP }
+
+/** A value that is kept in memory and written through to preferences. */
+class Saved<T>(private val p: SharedPreferences, private val key: String, default: T, read: (String) -> T, private val write: (T) -> String) {
+    private val state = MutableStateFlow(p.getString(key, null)?.let { runCatching { read(it) }.getOrNull() } ?: default)
+    val flow: StateFlow<T> = state.asStateFlow()
+    val value: T get() = state.value
+    fun set(v: T) { state.value = v; p.edit { putString(key, write(v)) } }
+    inline fun update(f: (T) -> T) = set(f(value))
+}
+
+class Store(context: Context) {
+    private val p = context.getSharedPreferences("tuner", Context.MODE_PRIVATE)
+
+    private fun stations(s: String) = JSONArray(s).let { a -> List(a.length()) { Station.fromJson(a.getJSONObject(it)) } }
+    private fun json(l: List<Station>) = JSONArray(l.map { it.toJson() }).toString()
+
+    val favourites = Saved(p, "favourites", emptyList(), ::stations, ::json)
+    val recents = Saved(p, "recents", emptyList(), ::stations, ::json)
+
+    val eq = Saved(p, "eq", EqSettings(), { eqFromJson(JSONObject(it)) }, { it.toJson().toString() })
+    /** Name of the preset the current EQ came from; blank once it has been changed by hand. */
+    val eqName = Saved(p, "eqName", "Flat", { it }, { it })
+    /** The listener's own EQ, kept aside while a station's attached EQ is playing. */
+    val eqAside = Saved<SavedEq?>(p, "eqAside", null, { s -> if (s.isEmpty()) null else JSONObject(s).let { SavedEq(it.getString("name"), eqFromJson(it.getJSONObject("eq"))) } },
+        { it?.let { v -> JSONObject().put("name", v.name).put("eq", v.settings.toJson()).toString() } ?: "" })
+    val savedEqs = Saved(p, "savedEqs", emptyList<SavedEq>(),
+        { s -> JSONArray(s).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { SavedEq(it.getString("name"), eqFromJson(it.getJSONObject("eq"))) } } } },
+        { l -> JSONArray(l.map { JSONObject().put("name", it.name).put("eq", it.settings.toJson()) }).toString() })
+    /** Station id to saved EQ name. */
+    val stationEq = Saved(p, "stationEq", emptyMap<String, String>(),
+        { s -> JSONObject(s).let { o -> o.keys().asSequence().associateWith { k -> o.getString(k) } } },
+        { m -> JSONObject(m).toString() })
+
+    val recordFormat = Saved(p, "recordFormat", RecordFormat.ORIGINAL, { RecordFormat.valueOf(it) }, { it.name })
+    val systemEq = Saved(p, "systemEq", SystemEqMode.OFF, { SystemEqMode.valueOf(it) }, { it.name })
+    val country = Saved(p, "country", "", { it }, { it })
+    val lastPlayed = Saved(p, "lastPlayed", "", { it }, { it })
+
+    fun isFavourite(id: String) = favourites.value.any { it.id == id }
+
+    fun toggleFavourite(s: Station) = favourites.update { l -> if (l.any { it.id == s.id }) l.filter { it.id != s.id } else l + s }
+
+    fun addRecent(s: Station) = recents.update { l -> (listOf(s) + l.filter { it.id != s.id }).take(30) }
+
+    fun saveEq(name: String, settings: EqSettings) =
+        savedEqs.update { l -> if (l.any { it.name == name }) l.map { if (it.name == name) SavedEq(name, settings) else it } else l + SavedEq(name, settings) }
+
+    fun deleteEq(name: String) {
+        savedEqs.update { l -> l.filter { it.name != name } }
+        stationEq.update { m -> m.filterValues { it != name } }
+    }
+
+    fun attachEq(stationId: String, name: String?) =
+        stationEq.update { m -> if (name == null) m - stationId else m + (stationId to name) }
+}

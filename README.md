@@ -1,0 +1,22 @@
+# Radio Tuner
+
+Internet radio and music player for Android with a studio-grade equalizer.
+
+- **Search** stations worldwide by name, genre or country, or add one by its stream address
+- **Favourites** for stations and for saved equalizer settings; a setting can be attached to a station
+- **10-band** and **parametric** equalizer (up to 12 bands) in series, with automatic preamp and a peak limiter
+- **Other apps**: the same curve can be applied to the phone's other sound
+- **Recording**: MP3 and AAC stations exactly as broadcast, or WAV with the equalizer applied
+- **Android Auto**, local music, live spectrum and level meters
+
+Needs Android 10 or later. Download the APK from [Releases](../../releases).
+
+## How it is built
+
+`core` is plain Kotlin: filter design, the audio engine, limiter, analyser and stream parsing, all unit tested.
+`app` is the Android app (Media3, Compose). Sound stays in 32-bit float from decoder to output, with 64-bit filters.
+
+Every push to `main` runs the tests, including on an emulator. To publish an APK, run the **Build** workflow
+from the Actions tab. `VERSION` holds the major and minor number; the build adds the release number.
+
+Station data comes from [radio-browser.info](https://www.radio-browser.info). The Barlow typeface is under the SIL Open Font License.

@@ -1,0 +1,33 @@
+package com.ssingaram.radiotuner
+
+import android.app.Application
+import android.content.Context
+import com.ssingaram.radiotuner.audio.EqHub
+import com.ssingaram.radiotuner.audio.Recorder
+import com.ssingaram.radiotuner.data.MusicLibrary
+import com.ssingaram.radiotuner.data.RadioDirectory
+import com.ssingaram.radiotuner.data.Store
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+/** Objects shared by the screens and the background services, which all live in one process. */
+class TunerApp : Application() {
+    lateinit var store: Store; private set
+    lateinit var radio: RadioDirectory; private set
+    lateinit var music: MusicLibrary; private set
+    lateinit var eq: EqHub; private set
+    lateinit var recorder: Recorder; private set
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCreate() {
+        super.onCreate()
+        store = Store(this)
+        radio = RadioDirectory(this)
+        music = MusicLibrary(this)
+        eq = EqHub(store, scope)
+        recorder = Recorder(this)
+    }
+}
+
+val Context.tuner: TunerApp get() = applicationContext as TunerApp
