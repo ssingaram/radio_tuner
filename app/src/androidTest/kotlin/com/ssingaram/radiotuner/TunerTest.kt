@@ -24,6 +24,7 @@ import com.ssingaram.radiotuner.data.RecordFormat
 import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.SystemEqMode
 import com.ssingaram.radiotuner.service.PlaybackService
+import com.ssingaram.radiotuner.service.PlayerRemote
 import com.ssingaram.radiotuner.service.SystemEqService
 import com.ssingaram.radiotuner.service.toItem
 import com.ssingaram.radiotuner.ui.MainActivity
@@ -186,6 +187,40 @@ class TunerTest {
         until("stops") { SystemEqService.status.value.isBlank() }
     }
 
+    /** TIDAL can't be installed here, so a stand-in player checks the same remote control path. */
+    @Test fun anotherPlayerCanBeShownAndControlled() {
+        device.executeShellCommand("cmd notification allow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val other = main {
+            android.media.session.MediaSession(ins.targetContext, "stand-in").apply {
+                setCallback(object : android.media.session.MediaSession.Callback() {
+                    override fun onPause() { asked += "pause"; play(false) }
+                    override fun onPlay() { asked += "play"; play(true) }
+                    override fun onSkipToNext() { asked += "next" }
+                    fun play(on: Boolean) = setPlaybackState(state(on))
+                })
+                setMetadata(android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Stand-in song").putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Someone").build())
+                setPlaybackState(state(true)); isActive = true
+            }
+        }
+        val remote = PlayerRemote(app, app.packageName)
+        until("access is on") { remote.allowed }
+        main { remote.start() }
+        until("song is shown") { remote.now.value?.title == "Stand-in song" && remote.now.value?.playing == true }
+        main { remote.toggle() }
+        until("pauses") { remote.now.value?.playing == false }
+        main { remote.next(); remote.toggle() }
+        until("plays again") { remote.now.value?.playing == true }
+        assertEquals(listOf("pause", "next", "play"), asked.toList())
+        main { remote.stop(); other.release() }
+        assertEquals("https://tidal.com/search?q=AC%2FDC%20live", PlayerRemote.tidalSearch(" AC/DC live ").toString())
+        device.executeShellCommand("cmd notification disallow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
+    }
+
+    private fun state(on: Boolean): android.media.session.PlaybackState = android.media.session.PlaybackState.Builder()
+        .setActions(android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE or android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT)
+        .setState(if (on) android.media.session.PlaybackState.STATE_PLAYING else android.media.session.PlaybackState.STATE_PAUSED, 0, 1f).build()
+
     private fun shot(name: String) { Thread.sleep(900); device.executeShellCommand("screencap -p /sdcard/Download/$name.png") }
     private fun tap(text: String) { val o = device.wait(Until.findObject(By.text(text)), 8000); assertNotNull("“$text” is on screen", o); o.click() }
 
@@ -216,7 +251,7 @@ class TunerTest {
         tap("Parametric"); shot("5-eq-parametric")
         tap("Favourites"); shot("6-fav-stations")
         tap("Equalizer settings"); shot("7-fav-eq")
-        tap("Music"); shot("8-music")
+        tap("Music"); shot("8-music"); tap("TIDAL"); shot("15-tidal")
         tap("Tuner"); Thread.sleep(500)
         main { app.tuner.recorder.messageShown() }
         tap("Radio Tuner"); shot("9-tuner-again")

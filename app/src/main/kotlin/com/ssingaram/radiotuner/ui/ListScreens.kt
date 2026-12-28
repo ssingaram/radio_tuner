@@ -197,11 +197,13 @@ fun MusicScreen(vm: TunerViewModel, now: Now) {
     var allowed by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; vm.refreshMusic() }
     val tracks by vm.music.tracks.collectAsStateWithLifecycle()
-    var recs by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val recs = page == 1
     var q by rememberSaveable { mutableStateOf("") }
     var remove by remember { mutableStateOf<Track?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        Segments(listOf(false to "Music", true to "Recordings"), recs, { recs = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp))
+        Segments(listOf(0 to "Files", 1 to "Recordings", 2 to "TIDAL"), page, { page = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp))
+        if (page == 2) { TidalPage(vm); return@Column }
         SearchField(q, if (recs) "Search recordings" else "Title, artist or album", { q = it }, Modifier.padding(horizontal = 16.dp))
         val list = remember(tracks, recs, q) { tracks.filter { it.isRecording == recs && (it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)) } }
         when {

@@ -17,6 +17,7 @@ import com.ssingaram.radiotuner.data.SavedEq
 import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.Track
 import com.ssingaram.radiotuner.service.PlaybackService
+import com.ssingaram.radiotuner.service.PlayerRemote
 import com.ssingaram.radiotuner.service.isStation
 import com.ssingaram.radiotuner.service.toItem
 import com.ssingaram.radiotuner.tuner
@@ -48,6 +49,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     val eq = t.eq
     val recorder = t.recorder
     val music = t.music
+    val tidal = PlayerRemote(app, PlayerRemote.TIDAL)
 
     private var controller: MediaController? = null
     private val _now = MutableStateFlow(Now())
@@ -198,5 +200,5 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshMusic() { viewModelScope.launch { music.refresh() } }
     fun delete(x: Track) = viewModelScope.launch { messages.value = if (music.delete(x)) "Recording deleted" else "Android did not allow this file to be deleted" }
 
-    override fun onCleared() { controller?.release() }
+    override fun onCleared() { tidal.stop(); controller?.release() }
 }

@@ -7,6 +7,7 @@ Internet radio and music player for Android with a studio-grade equalizer.
 - **10-band** and **parametric** equalizer (up to 12 bands) in series, with loudness matching, so only the tone changes
 - **Auto tune** either section to the Harman target for about 6,000 headphone models, optionally with a wider surround stage
 - **Other apps**: the same curve can be applied to the phone's other sound
+- **TIDAL**: search the TIDAL app, control it and use the equalizer on it (TIDAL itself does the playing)
 - **Recording**: MP3 and AAC stations exactly as broadcast, or WAV with the equalizer applied
 - **Android Auto**, local music, live spectrum and level meters
 
