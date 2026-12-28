@@ -255,6 +255,14 @@ class CoreTest {
         assertEquals(-1, AudioFrames.firstSync(aac, "mp3"))
     }
 
+    @Test fun stationLogos() {
+        val html = "<head><link rel='shortcut icon' href=/small.ico><LINK href=\"img/big.png?a=1&amp;b=2\" sizes=\"192x192\" rel=\"icon\"><link rel=mask-icon href=x.svg><link rel=stylesheet href=a.css></head>"
+        assertEquals(listOf("https://r.sg/live/img/big.png?a=1&b=2", "https://r.sg/small.ico", "https://r.sg/apple-touch-icon.png", "https://r.sg/favicon.ico"), Logos.fromPage(html, "https://r.sg/live/index.html"))
+        assertEquals(2, Logos.fromPage("", "http://r.sg").size)
+        for ((n, l) in mapOf("Class 95 FM" to "95", "Gold 905" to "90.5", "Kiss92" to "92", "ONE FM 91.3" to "91.3", "98,7 FM" to "98.7", "BBC World Service" to "BBC",
+            "Radio Paradise" to "PA", "The Jazz Groove Mix" to "JGM", "Radio 2000" to "20", "***" to "FM")) assertEquals(l, Logos.letters(n), n)
+    }
+
     @Test fun systemBandsFollowTheCurve() {
         val d = EqDesign.of(graphicOnly(0, 0, 0, 0, 0, 10, 0, 0, 0, 0), 48000.0)
         val b = EqDesign.steppedBands(d, 64)

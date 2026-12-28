@@ -71,7 +71,7 @@ class RadioDirectory(private val context: Context) {
             val name = o.optString("name").trim()
             if (!url.startsWith("http") || name.isEmpty()) null
             else Station(o.getString("stationuuid"), name, url, o.optString("country"), o.optString("codec"), o.optInt("bitrate"),
-                o.optString("tags"), o.optString("favicon"), o.optInt("hls") == 1)
+                o.optString("tags"), o.optString("favicon"), o.optInt("hls") == 1, o.optString("homepage").trim())
         }.distinctBy { it.url }
         remember(l)
         return l
@@ -117,7 +117,7 @@ class RadioDirectory(private val context: Context) {
     suspend fun fromAddress(name: String, address: String): Station = withContext(Dispatchers.IO) {
         var url = address.trim().let { if (it.contains("://")) it else "http://$it" }
         if (!url.startsWith("http", true)) throw IOException("The address must start with http or https")
-        var codec = ""; var rate = 0
+        var codec = ""; var rate = 0; var home = ""
         var hls = url.substringBefore('?').endsWith(".m3u8", true)
         if (!hls) for (hop in 0 until 3) {
             val c = open(url)
@@ -133,12 +133,13 @@ class RadioDirectory(private val context: Context) {
                     if (type?.contains("mpegurl", true) == true) hls = true
                     else if (type?.startsWith("text/") == true) throw IOException("That is a web page, not an audio stream")
                     codec = when { type == null -> ""; "mpeg" in type -> "MP3"; "aac" in type -> "AAC"; "ogg" in type -> "OGG"; else -> "" }
+                    home = c.getHeaderField("icy-url")?.trim().orEmpty().let { if (it.isNotEmpty() && "://" !in it) "http://$it" else it }
                     rate = c.getHeaderField("icy-br")?.substringBefore(',')?.trim()?.toIntOrNull() ?: 0
                     break
                 }
             } finally { c.disconnect() }
         }
-        Station("own-" + UUID.randomUUID(), name.trim().ifBlank { URL(url).host }, url, codec = codec, bitrate = rate, hls = hls)
+        Station("own-" + UUID.randomUUID(), name.trim().ifBlank { URL(url).host }, url, codec = codec, bitrate = rate, hls = hls, homepage = home)
             .also { remember(listOf(it)) }
     }
 }

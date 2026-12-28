@@ -59,6 +59,12 @@
                 android:value="Keeps the user's equalizer applied to sound from other apps" />
         </service>
 
+        <!-- Read-only station logos for the notification and Android Auto. -->
+        <provider
+            android:name=".data.LogoProvider"
+            android:authorities="com.ssingaram.radiotuner.logos"
+            android:exported="true" />
+
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">

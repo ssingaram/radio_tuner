@@ -45,7 +45,7 @@ import coil3.compose.AsyncImage
 /** A console push button. Its lamp bar lights when it is engaged. */
 @Composable
 fun DeckKey(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, lit: Boolean = false, lamp: Color = Deck.lamp, icon: ImageVector? = null,
-            iconSize: Dp = 26.dp, enabled: Boolean = true, face: String? = null) {
+            iconSize: Dp = 26.dp, enabled: Boolean = true, face: String? = null, art: String? = null) {
     Column(
         modifier.clip(MaterialTheme.shapes.small).background(if (lit) Deck.raised else Deck.panel).border(1.dp, Deck.line, MaterialTheme.shapes.small)
             .clickable(enabled, role = Role.Button, onClick = onClick)
@@ -57,7 +57,8 @@ fun DeckKey(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, l
         Column(Modifier.weight(1f, false).fillMaxHeight().padding(horizontal = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             val tint = if (!enabled) Deck.muted.copy(alpha = 0.4f) else if (lit) lamp else Deck.text
             if (icon != null) Icon(icon, null, Modifier.size(iconSize), tint)
-            if (icon == null) Text(face ?: label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+            if (art != null) Artwork(art, true, 40.dp, Modifier.padding(bottom = 5.dp))
+            if (icon == null) Text(face ?: label, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = if (art != null) 1 else 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
         }
     }
 }

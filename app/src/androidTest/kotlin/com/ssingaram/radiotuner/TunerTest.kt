@@ -231,6 +231,40 @@ class TunerTest {
         until("stops") { SystemEqService.status.value.isBlank() }
     }
 
+    /** Reads a logo the way Android Auto does and returns its colour at the centre edge. */
+    private fun logo(s: Station): android.graphics.Bitmap {
+        main { app.tuner.radio.remember(listOf(s)) }
+        return app.contentResolver.openInputStream(android.net.Uri.parse(s.logo))!!.use { android.graphics.BitmapFactory.decodeStream(it) }
+    }
+
+    @Test fun everyStationHasALogo() {
+        val drawn = logo(station.copy(id = "own-plain", name = "Gold 90.5 FM"))
+        assertEquals(256, drawn.width); assertEquals(256, drawn.height)
+        val broken = logo(station.copy(id = "own-broken", icon = "http://127.0.0.1:1/x.png", homepage = "http://127.0.0.1:1/"))
+        assertEquals(256, broken.width)
+        // A station with no listed logo whose website has one.
+        val png = java.io.ByteArrayOutputStream().also { o ->
+            val b = android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(android.graphics.Color.RED)
+            for (i in 0 until 120) b.setPixel(i, i, android.graphics.Color.WHITE)
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o)
+        }.toByteArray()
+        val site = java.net.ServerSocket(0)
+        kotlin.concurrent.thread(isDaemon = true) {
+            while (!site.isClosed) runCatching {
+                site.accept().use { c ->
+                    val ask = c.getInputStream().bufferedReader().let { r -> val first = r.readLine(); while (!r.readLine().isNullOrEmpty()) { }; first }
+                    val (type, body) = if ("logo.png" in ask) "image/png" to png else "text/html" to "<link rel=icon sizes=120x120 href=/logo.png>".toByteArray()
+                    c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray() + body)
+                    c.getOutputStream().flush()
+                }
+            }
+        }
+        val fromSite = logo(station.copy(id = "own-site", homepage = "http://127.0.0.1:${site.localPort}/"))
+        site.close()
+        val p = fromSite.getPixel(200, 60)
+        assertTrue("logo from the website, got ${Integer.toHexString(p)}", android.graphics.Color.red(p) > 230 && android.graphics.Color.green(p) < 40)
+    }
+
     /** Play Protect in Singapore refuses sideloaded apps that declare any of these. */
     @Test fun asksForNothingPlayProtectBlocks() {
         val pm = app.packageManager

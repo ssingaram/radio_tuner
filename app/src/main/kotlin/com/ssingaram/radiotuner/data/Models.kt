@@ -17,8 +17,10 @@ data class Station(
     val tags: String = "",
     val icon: String = "",
     val hls: Boolean = false,
+    val homepage: String = "",
 ) {
     val mediaId get() = "st:$id"
+    val logo: String get() = LogoStore.uri(id).toString()
     val details: String get() = describe(true)
 
     fun describe(withCountry: Boolean): String =
@@ -30,12 +32,12 @@ data class Station(
         ).joinToString("  ·  ")
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("url", url).put("country", country)
-        .put("codec", codec).put("bitrate", bitrate).put("tags", tags).put("icon", icon).put("hls", hls)
+        .put("codec", codec).put("bitrate", bitrate).put("tags", tags).put("icon", icon).put("hls", hls).put("homepage", homepage)
 
     companion object {
         fun fromJson(o: JSONObject) = Station(
             o.getString("id"), o.getString("name"), o.getString("url"), o.optString("country"), o.optString("codec"),
-            o.optInt("bitrate"), o.optString("tags"), o.optString("icon"), o.optBoolean("hls"),
+            o.optInt("bitrate"), o.optString("tags"), o.optString("icon"), o.optBoolean("hls"), o.optString("homepage"),
         )
     }
 }

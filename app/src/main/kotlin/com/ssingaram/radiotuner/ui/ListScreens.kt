@@ -61,7 +61,7 @@ fun StationsScreen(vm: TunerViewModel, now: Now) {
                 if (f.country.isNotEmpty()) "Search all countries" else null) { vm.setCountry(null) }
             else -> LazyColumn(Modifier.fillMaxSize(), remember(f.results) { LazyListState() }, contentPadding = PaddingValues(8.dp)) {
                 items(f.results, { it.id }) { s ->
-                    ListRow(s.name, s.describe(f.country.isEmpty()), s.icon, true, now.mediaId == s.mediaId, { vm.playStation(f.results, s) }) {
+                    ListRow(s.name, s.describe(f.country.isEmpty()), s.logo, true, now.mediaId == s.mediaId, { vm.playStation(f.results, s) }) {
                         FavouriteButton(favs.any { it.id == s.id }, s.name) { vm.store.toggleFavourite(s) }
                     }
                 }
@@ -130,7 +130,7 @@ private fun FavouriteStations(vm: TunerViewModel, now: Now, go: (Tab) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(8.dp)) {
         items(shown, { it.id }) { s ->
             var menu by remember { mutableStateOf(false) }
-            ListRow(s.name, linked[s.id]?.let { "Equalizer: $it" } ?: s.details, s.icon, true, now.mediaId == s.mediaId, { vm.playStation(favs, s) }) {
+            ListRow(s.name, linked[s.id]?.let { "Equalizer: $it" } ?: s.details, s.logo, true, now.mediaId == s.mediaId, { vm.playStation(favs, s) }) {
                 FavouriteButton(true, s.name) { vm.store.toggleFavourite(s) }
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More for ${s.name}", tint = Deck.muted) }

@@ -55,6 +55,7 @@ dependencies {
     implementation(libs.lifecycle.service)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
+    implementation(libs.coil.svg)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.guava)
     androidTestImplementation(libs.test.runner)

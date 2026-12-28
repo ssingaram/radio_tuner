@@ -62,7 +62,7 @@ fun TunerScreen(vm: TunerViewModel, now: Now, wide: Boolean, go: (Tab) -> Unit) 
         else list.take(12).chunked(if (wide) 2 else 3).forEach { row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 row.forEach { s ->
-                    DeckKey(s.name, { vm.playStation(list, s) }, Modifier.weight(1f).height(60.dp), lit = "st:${s.id}" == now.mediaId)
+                    DeckKey(s.name, { vm.playStation(list, s) }, Modifier.weight(1f).height(92.dp), lit = "st:${s.id}" == now.mediaId, art = s.logo)
                 }
                 repeat((if (wide) 2 else 3) - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -116,10 +116,13 @@ private fun DisplayPanel(vm: TunerViewModel, now: Now, recordingSince: Long) {
                     style = MaterialTheme.typography.labelMedium, color = Deck.muted)
             }
         }
-        Column(Modifier.heightIn(min = 64.dp)) {
-            Text(now.name.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (now.mediaId != null) Artwork(now.artwork, now.isStation, 76.dp, Modifier.padding(end = 14.dp))
+            Column(Modifier.weight(1f).heightIn(min = 76.dp), Arrangement.Center) {
+            Text(now.name.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val sub = now.error ?: now.song.ifBlank { if (now.mediaId == null) "Pick a station or a track to start" else "" }
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.titleMedium, color = if (now.error != null) Deck.record else Deck.lamp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         Canvas(Modifier.fillMaxWidth().height(if (LocalConfiguration.current.screenHeightDp < 480) 84.dp else 170.dp).clearAndSetSemantics { }) {
             val h = size.height - 20.dp.toPx()

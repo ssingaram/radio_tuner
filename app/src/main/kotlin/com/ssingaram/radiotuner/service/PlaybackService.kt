@@ -217,9 +217,7 @@ class PlaybackService : MediaLibraryService() {
         retryJob = scope.launch { delay(wait); if (player.playWhenReady) rejoin() }
     }
 
-    private suspend fun station(id: String): Station? =
-        tuner.store.favourites.value.firstOrNull { it.id == id } ?: tuner.radio.known(id)
-            ?: tuner.store.recents.value.firstOrNull { it.id == id } ?: tuner.radio.byId(id)
+    private suspend fun station(id: String): Station? = tuner.findStation(id)
 
     private suspend fun tracks(): List<Track> {
         if (tuner.music.tracks.value.isEmpty()) tuner.music.refresh()

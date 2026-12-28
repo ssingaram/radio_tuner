@@ -3,6 +3,7 @@
 Internet radio and music player for Android with a studio-grade equalizer.
 
 - **Search** stations worldwide by name, genre or country, or add one by its stream address
+- **Logos** for every station: from the directory, else its website, else drawn from its name
 - **Favourites** for stations and for saved equalizer settings; a setting can be attached to a station
 - **10-band** and **parametric** equalizer (up to 12 bands) in series, with loudness matching, so only the tone changes
 - **Auto tune** either section to the Harman target for about 6,000 headphone models, optionally with a wider surround stage

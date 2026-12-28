@@ -5,8 +5,10 @@ import android.content.Context
 import com.ssingaram.radiotuner.audio.EqHub
 import com.ssingaram.radiotuner.audio.Recorder
 import com.ssingaram.radiotuner.data.Headphones
+import com.ssingaram.radiotuner.data.LogoStore
 import com.ssingaram.radiotuner.data.MusicLibrary
 import com.ssingaram.radiotuner.data.RadioDirectory
+import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,9 +20,13 @@ class TunerApp : Application() {
     lateinit var radio: RadioDirectory; private set
     lateinit var music: MusicLibrary; private set
     lateinit var headphones: Headphones; private set
+    lateinit var logos: LogoStore; private set
     lateinit var eq: EqHub; private set
     lateinit var recorder: Recorder; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    suspend fun findStation(id: String): Station? = store.favourites.value.firstOrNull { it.id == id } ?: radio.known(id)
+        ?: store.recents.value.firstOrNull { it.id == id } ?: radio.byId(id)
 
     override fun onCreate() {
         super.onCreate()
@@ -28,6 +34,7 @@ class TunerApp : Application() {
         radio = RadioDirectory(this)
         music = MusicLibrary(this)
         headphones = Headphones(this)
+        logos = LogoStore(this)
         eq = EqHub(store, scope)
         recorder = Recorder(this)
     }

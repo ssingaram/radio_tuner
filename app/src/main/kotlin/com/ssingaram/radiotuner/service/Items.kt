@@ -1,9 +1,9 @@
 package com.ssingaram.radiotuner.service
 
-import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import com.ssingaram.radiotuner.data.LogoStore
 import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.Track
 
@@ -12,7 +12,7 @@ fun Station.toItem(): MediaItem = MediaItem.Builder()
     .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
     .setMediaMetadata(
         MediaMetadata.Builder().setTitle(name).setStation(name).setSubtitle(details).setArtist(country.ifBlank { null })
-            .setArtworkUri(icon.takeIf { it.startsWith("http") }?.let(Uri::parse))
+            .setArtworkUri(LogoStore.uri(id))
             .setIsPlayable(true).setIsBrowsable(false).setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION).build(),
     ).build()
 
