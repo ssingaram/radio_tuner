@@ -60,7 +60,11 @@ class TunerTest {
 
     private fun openApp() {
         app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        assertNotNull("app opens", device.wait(Until.findObject(By.text("Radio Tuner")), 20_000))
+        if (device.wait(Until.hasObject(By.text("Radio Tuner")), 20_000) == true) return
+        // Something is on top, such as an Android dialog: keep a picture, clear it and try once more.
+        shot("0-covered"); device.pressBack(); device.pressHome()
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        assertTrue("app opens", device.wait(Until.hasObject(By.text("Radio Tuner")), 20_000) == true)
     }
 
     @Before fun setUp() {
@@ -76,7 +80,7 @@ class TunerTest {
         browser = f.get(20, TimeUnit.SECONDS)
     }
 
-    @After fun tearDown() { main { browser.stop(); browser.clearMediaItems(); browser.release() }; radio.close() }
+    @After fun tearDown() { if (::browser.isInitialized) main { browser.stop(); browser.clearMediaItems(); browser.release() }; radio.close() }
 
     private fun play() {
         main { browser.setMediaItem(station.toItem()); browser.prepare(); browser.play() }
