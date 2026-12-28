@@ -23,4 +23,5 @@ from the Actions tab. `VERSION` holds the major and minor number; the build adds
 
 Station data comes from [radio-browser.info](https://www.radio-browser.info). Headphone corrections come from
 [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen and its measurement contributors (MIT licence), packed by
-`tools/pack_headphones.py`. The Barlow typeface is under the SIL Open Font License.
+`tools/pack_headphones.py`. The Galaxy Buds4 Pro profile is fitted from
+[SoundGuys lab data](https://www.soundguys.com/product/samsung-galaxy-buds-4-pro/). The Barlow typeface is under the SIL Open Font License.

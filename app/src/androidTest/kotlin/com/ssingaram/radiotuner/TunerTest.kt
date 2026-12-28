@@ -260,6 +260,8 @@ class TunerTest {
             tap("Equalizer on TIDAL"); until("equalizer off") { app.tuner.store.systemEq.value == SystemEqMode.OFF }
             device.executeShellCommand("cmd notification disallow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
             tap("Files"); tap("TIDAL"); shot("18-tidal-access")
+            main { app.tuner.store.tunePicks.set(mapOf("" to "Samsung Galaxy Buds4 Pro")); app.tuner.eq.load("Galaxy Buds4 Pro") }
+            tap("Equalizer"); tap("Parametric"); shot("19-buds4pro")
         } finally { PlayerRemote.remoteApp = PlayerRemote.TIDAL }
         main { other.release() }
         assertEquals("https://tidal.com/search?q=AC%2FDC%20live", PlayerRemote.tidalSearch(" AC/DC live ").toString())

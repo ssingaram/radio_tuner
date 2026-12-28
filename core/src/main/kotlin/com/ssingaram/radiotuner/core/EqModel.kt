@@ -54,8 +54,16 @@ data class EqSettings(
 
 object BuiltInPresets {
     private fun g(vararg v: Double) = EqSettings(graphic = v.map { it.toFloat() })
+    /** The same correction auto tune uses; see tools/pack_headphones.py for where it comes from. */
+    private val buds4Pro = EqSettings(graphicOn = false, parametricOn = true, bands = listOf(
+        ParamBand(FilterType.LOW_SHELF, 26f, -1.7f, 0.9f), ParamBand(FilterType.PEAK, 323f, -1f, 0.89f), ParamBand(FilterType.PEAK, 706f, 0.9f, 2.36f),
+        ParamBand(FilterType.PEAK, 2095f, 1.2f, 2.16f), ParamBand(FilterType.PEAK, 3239f, -0.1f, 4f), ParamBand(FilterType.PEAK, 6161f, -1.6f, 1.66f),
+        ParamBand(FilterType.HIGH_SHELF, 9543f, -3.9f, 0.9f),
+    ), graphic = listOf(-0.5f, 0.3f, -0.2f, -0.7f, -0.3f, 0.1f, 1f, -0.2f, -1.5f, -4.1f))
+
     val all: List<Pair<String, EqSettings>> = listOf(
         "Flat" to g(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        "Galaxy Buds4 Pro" to buds4Pro,
         "Bass lift" to g(5.0, 4.5, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
         "Clear speech" to g(-6.0, -4.0, -2.0, -1.0, 0.0, 2.0, 3.5, 3.0, 1.0, 0.0),
         "Warm" to g(2.0, 2.5, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -2.0, -2.5),

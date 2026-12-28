@@ -181,6 +181,9 @@ class CoreTest {
         for ((device, model) in mapOf("Bose QC45" to "Bose QuietComfort 45", "LE-Bose QC Ultra Headphones" to "Bose QuietComfort Ultra", "MOMENTUM 4" to "Sennheiser Momentum 4 Wireless",
             "Nothing Ear (2)" to "Nothing ear (2)", "Suresh's Buds2 Pro" to "Samsung Galaxy Buds2 Pro", "Galaxy Buds+ (0A1B)" to "Samsung Galaxy Buds Plus", "Soundcore Life Q30" to "Anker Soundcore Life Q30"))
             assertTrue(AutoTune.match(device, all)?.name.orEmpty().startsWith(model), "$device gave ${AutoTune.match(device, all)?.name}")
+        val buds = AutoTune.match("Galaxy Buds4 Pro (12AB)", all)!!; val preset = BuiltInPresets.all.first { it.first == "Galaxy Buds4 Pro" }.second
+        assertEquals("Samsung Galaxy Buds4 Pro", buds.name); assertEquals(buds.bands, preset.bands); assertEquals(buds.graphic, preset.graphic)
+        assertNotEquals("Samsung Galaxy Buds4 Pro", AutoTune.match("Galaxy Buds4", all)?.name)
         for (vague in listOf("Buds Pro", "Car Audio", "TV", "Headphones", "BMW 12345")) assertNull(AutoTune.match(vague, all), vague)
         assertNull(AutoTune.match("My car", all)); assertNull(AutoTune.match("SM-S928B", all))
         assertTrue(AutoTune.search("sony xm4", all).any { it.name == "Sony WH-1000XM4" })
