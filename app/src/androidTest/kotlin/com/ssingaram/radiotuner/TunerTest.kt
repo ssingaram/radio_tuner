@@ -17,6 +17,7 @@ import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.ssingaram.radiotuner.core.EqDesign
 import com.ssingaram.radiotuner.core.EqSettings
 import com.ssingaram.radiotuner.core.KMeter
 import com.ssingaram.radiotuner.core.SpectrumAnalyzer
@@ -68,7 +69,7 @@ class TunerTest {
         main {
             app.tuner.radio.remember(listOf(station))
             app.tuner.store.eq.set(EqSettings()); app.tuner.store.eqName.set("Flat"); app.tuner.store.eqAside.set(null)
-            app.tuner.store.favourites.set(emptyList()); app.tuner.store.stationEq.set(emptyMap()); app.tuner.store.savedEqs.set(emptyList())
+            app.tuner.store.favourites.set(emptyList()); app.tuner.store.stationEq.set(emptyMap()); app.tuner.store.savedEqs.set(emptyList()); app.tuner.store.tunePicks.set(emptyMap()); app.tuner.store.tuneWide.set(false)
         }
         openApp() // Android 15 gives sound only to apps that are open or already playing.
         val f = main { MediaBrowser.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync() }
@@ -123,6 +124,41 @@ class TunerTest {
         main { app.tuner.eq.edit { it.copy(enabled = false) } }
         Thread.sleep(2500)
         assertEquals("switched off", flat, loudness(), 0.5)
+    }
+
+    /** Taps Auto tune like a person would, then checks the sound itself follows the headphone's curve. */
+    @Test fun autoTuneChangesWhatIsHeard() {
+        play(); Thread.sleep(2500)
+        fun tilt() = List(8) { Thread.sleep(150); heard(1000.0) - heard(110.0) }.average()
+        val before = tilt(); val loud = loudness()
+        main { app.tuner.store.tunePicks.set(mapOf("" to "Sony WH-1000XM4")); app.tuner.store.tuneWide.set(false) }
+        tap("Equalizer")
+        assertNotNull(device.wait(Until.findObject(By.text("Sony WH-1000XM4")), 10_000))
+        for (parametric in listOf(false, true)) {
+            if (parametric) tap("Parametric")
+            tap(if (parametric) "Tune the parametric" else "Tune the 10-band")
+            Thread.sleep(5000)
+            val s = app.tuner.store.eq.value
+            assertEquals(parametric, s.parametricOn); assertEquals(!parametric, s.graphicOn)
+            val d = EqDesign.of(s, 44100.0)
+            assertEquals("tone balance, parametric $parametric", d.curveDb(1000.0) - d.curveDb(110.0), tilt() - before, 1.0)
+            assertEquals("volume, parametric $parametric", loud, loudness(), 1.0)
+        }
+        tap("Undo"); assertTrue(app.tuner.store.eq.value.graphicOn)
+    }
+
+    @Test fun surroundStaysOnWhileOtherAppsAreEqualized() {
+        play(); Thread.sleep(1500)
+        fun side(): Double {
+            val s = app.tuner.eq.scope; val l = FloatArray(60000); val r = FloatArray(60000); s.read(l, r, 0)
+            return l.indices.sumOf { ((l[it] - r[it]) / 2.0).let { v -> v * v } } / l.indices.sumOf { ((l[it] + r[it]) / 2.0).let { v -> v * v } }
+        }
+        val narrow = side()
+        main { app.tuner.store.eq.set(EqSettings(surround = 1f)); app.tuner.store.systemEq.set(SystemEqMode.ALL_SOUND) }
+        Thread.sleep(3000)
+        val wide = side()
+        main { app.tuner.store.systemEq.set(SystemEqMode.OFF) }
+        assertTrue("side energy went from $narrow to $wide", wide > narrow * 1.5)
     }
 
     private fun record(f: RecordFormat, ms: Long): com.ssingaram.radiotuner.data.Track {

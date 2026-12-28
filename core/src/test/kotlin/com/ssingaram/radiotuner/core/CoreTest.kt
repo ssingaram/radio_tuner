@@ -178,6 +178,10 @@ class CoreTest {
         assertEquals("Sony WH-1000XM4", AutoTune.match("WH-1000XM4", all)?.name)
         assertEquals("Sony WH-1000XM4", AutoTune.match("LE-WH-1000XM4", all)?.name)
         assertEquals("Samsung Galaxy Buds2 Pro", AutoTune.match("Galaxy Buds2 Pro (3F1A)", all)?.name?.substringBefore(" ("))
+        for ((device, model) in mapOf("Bose QC45" to "Bose QuietComfort 45", "LE-Bose QC Ultra Headphones" to "Bose QuietComfort Ultra", "MOMENTUM 4" to "Sennheiser Momentum 4 Wireless",
+            "Nothing Ear (2)" to "Nothing ear (2)", "Suresh's Buds2 Pro" to "Samsung Galaxy Buds2 Pro", "Galaxy Buds+ (0A1B)" to "Samsung Galaxy Buds Plus", "Soundcore Life Q30" to "Anker Soundcore Life Q30"))
+            assertTrue(AutoTune.match(device, all)?.name.orEmpty().startsWith(model), "$device gave ${AutoTune.match(device, all)?.name}")
+        for (vague in listOf("Buds Pro", "Car Audio", "TV", "Headphones", "BMW 12345")) assertNull(AutoTune.match(vague, all), vague)
         assertNull(AutoTune.match("My car", all)); assertNull(AutoTune.match("SM-S928B", all))
         assertTrue(AutoTune.search("sony xm4", all).any { it.name == "Sony WH-1000XM4" })
         // Both sections should aim at the same broad shape.

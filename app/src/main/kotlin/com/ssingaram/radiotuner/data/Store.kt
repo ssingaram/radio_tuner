@@ -48,8 +48,9 @@ class Store(context: Context) {
     val recordFormat = Saved(p, "recordFormat", RecordFormat.ORIGINAL, { RecordFormat.valueOf(it) }, { it.name })
     val systemEq = Saved(p, "systemEq", SystemEqMode.OFF, { SystemEqMode.valueOf(it) }, { it.name })
     val country = Saved(p, "country", "", { it }, { it })
-    /** Headphone model last chosen for auto tune. */
-    val tuneFor = Saved(p, "tuneFor", "", { it }, { it })
+    /** Headphone model picked by hand for each connected device; the blank name stands for the phone or a plain wire. */
+    val tunePicks = Saved(p, "tunePicks", emptyMap<String, String>(),
+        { s -> JSONObject(s).let { o -> o.keys().asSequence().associateWith { k -> o.getString(k) } } }, { m -> JSONObject(m).toString() })
     val tuneWide = Saved(p, "tuneWide", false, { it.toBoolean() }, { it.toString() })
     val lastPlayed = Saved(p, "lastPlayed", "", { it }, { it })
 

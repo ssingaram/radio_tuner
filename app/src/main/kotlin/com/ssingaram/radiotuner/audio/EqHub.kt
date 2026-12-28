@@ -22,6 +22,7 @@ class EqHub(private val store: Store, scope: CoroutineScope) {
     @Volatile var aheadUs = 0L
     @Volatile private var engine: EqEngine? = null
     /** True while Android's whole output is being equalized, so our own audio is not processed twice. */
+    // Surround stays here: Android's own effects have nothing like it.
     @Volatile private var bypass = false
     val reductionDb: Float get() = engine?.reductionDb ?: 0f
 
@@ -36,7 +37,7 @@ class EqHub(private val store: Store, scope: CoroutineScope) {
 
     private fun design(fs: Int): EqDesign {
         val s = store.eq.value
-        return EqDesign.of(if (bypass) s.copy(enabled = false) else s, fs.toDouble())
+        return EqDesign.of(if (bypass) s.copy(graphicOn = false, parametricOn = false, preampDb = 0f) else s, fs.toDouble())
     }
 
     fun attach(e: EqEngine) { engine = e; scope.sampleRate = e.fs; e.submit(design(e.fs)) }

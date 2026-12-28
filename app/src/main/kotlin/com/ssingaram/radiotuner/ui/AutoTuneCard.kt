@@ -24,16 +24,15 @@ import com.ssingaram.radiotuner.core.Headphone
 fun AutoTuneCard(vm: TunerViewModel, parametric: Boolean) {
     val all by vm.headphones.collectAsStateWithLifecycle()
     val device by vm.connected.collectAsStateWithLifecycle()
-    val chosen by vm.store.tuneFor.flow.collectAsStateWithLifecycle()
+    val picks by vm.store.tunePicks.flow.collectAsStateWithLifecycle()
     val wide by vm.store.tuneWide.flow.collectAsStateWithLifecycle()
     val undo by vm.beforeTune.collectAsStateWithLifecycle()
     var pick by remember { mutableStateOf(false) }
     val found = remember(device, all) { device?.let { AutoTune.match(it, all) } }
-    // A choice made while this device is connected wins; then the device itself; then the last choice.
-    val byHand = vm.pickedFor.collectAsStateWithLifecycle().value
-    val target = remember(all, chosen, found, byHand, device) {
-        val last = all.firstOrNull { it.name == chosen } ?: AutoTune.general
-        if (byHand == (device ?: "")) last else found ?: last
+    // Your own pick for this device wins, then the device's name. Never a model picked for something else.
+    val target = remember(all, picks, found, device) {
+        val mine = picks[device.orEmpty()]
+        all.firstOrNull { it.name == mine } ?: if (mine == AutoTune.general.name) AutoTune.general else found ?: AutoTune.general
     }
 
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Deck.panel).padding(14.dp), Arrangement.spacedBy(10.dp)) {

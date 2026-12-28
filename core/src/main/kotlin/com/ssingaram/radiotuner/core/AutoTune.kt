@@ -44,13 +44,30 @@ object AutoTune {
         surround = if (wide) WIDE else 0f,
     )
 
-    private fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    private fun key(s: String) = s.lowercase().replace("+", "plus").filter { it.isLetterOrDigit() }
 
-    /** Finds the model a Bluetooth or USB name refers to, such as "WH-1000XM4" or "Galaxy Buds2 Pro (3F1A)". */
+    /** Drops words that makers add or leave out freely, and spells out Bose's "QC". */
+    private fun plain(s: String) = s.lowercase().replace(Regex("\\bqc\\s?(?=\\d|\\b)"), "quietcomfort ")
+        .replace(Regex("\\b(wireless|headphones?|bluetooth|tws)\\b"), " ").trim()
+
+    /** Finds the model a Bluetooth or USB name refers to, such as "WH-1000XM4" or "Suresh's Buds2 Pro (3F1A)". */
     fun match(deviceName: String, all: List<Headphone>): Headphone? {
-        val k = key(deviceName.replace(Regex("\\s*\\([0-9A-Fa-f]{4}\\)\\s*$"), "").replace(Regex("^LE[-_]"), ""))
-        if (k.length < 5) return null
-        return all.filter { val n = key(it.name.substringBefore(" (")); n == k || n.endsWith(k) }.minByOrNull { it.name.length }
+        val name = deviceName.replace(Regex("\\s*\\((?=[0-9A-Fa-f]*[0-9])[0-9A-Fa-f]{4}\\)\\s*$"), "").replace(Regex("^LE[-_]"), "")
+            .replace(Regex("^.+?['\u2019]s\\s+"), "").trim()
+        for (tidy in listOf<(String) -> String>({ it }, ::plain)) {
+            val k = key(tidy(name))
+            if (k.length < 5) continue
+            all.filter { key(tidy(it.name)) == k }.minByOrNull { it.name.length }?.let { return it }
+            // The device usually leaves out the maker: accept it when it is the whole end of exactly one model.
+            val ends = all.filter { h ->
+                listOf(h.name, h.name.substringBefore(" (")).any { full ->
+                    val words = tidy(full).split(' ').filter { it.isNotEmpty() }
+                    words.indices.any { w -> key(words.drop(w).joinToString("")) == k }
+                }
+            }
+            if (ends.map { key(tidy(it.name.substringBefore(" ("))) }.distinct().size == 1) return ends.minByOrNull { it.name.length }
+        }
+        return null
     }
 
     fun search(q: String, all: List<Headphone>): List<Headphone> {

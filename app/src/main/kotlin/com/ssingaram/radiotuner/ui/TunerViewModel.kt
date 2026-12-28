@@ -64,8 +64,6 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     private val _headphones = MutableStateFlow<List<Headphone>>(emptyList())
     val headphones = _headphones.asStateFlow()
     val connected = t.headphones.connected.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2000), null)
-    /** The output that was connected when a model was picked by hand; blank for none, null if nothing was picked. */
-    val pickedFor = MutableStateFlow<String?>(null)
     /** The setting to go back to after an auto tune. */
     val beforeTune = MutableStateFlow<SavedEq?>(null)
     private var searchJob: Job? = null
@@ -142,7 +140,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
         if (_headphones.value.isEmpty()) viewModelScope.launch { _headphones.value = runCatching { t.headphones.all() }.getOrDefault(emptyList()) }
     }
 
-    fun pickHeadphone(h: Headphone, device: String?) { store.tuneFor.set(h.name); pickedFor.value = device ?: "" }
+    fun pickHeadphone(h: Headphone, device: String?) = store.tunePicks.update { it + (device.orEmpty() to h.name) }
 
     fun autoTune(h: Headphone, parametric: Boolean, wide: Boolean) {
         beforeTune.value = SavedEq(store.eqName.value, store.eq.value)
