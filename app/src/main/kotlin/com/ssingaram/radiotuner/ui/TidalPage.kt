@@ -1,13 +1,9 @@
 package com.ssingaram.radiotuner.ui
 
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -27,17 +23,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssingaram.radiotuner.data.SystemEqMode
-import com.ssingaram.radiotuner.service.PlayerAccessService
 import com.ssingaram.radiotuner.service.PlayerRemote
 import com.ssingaram.radiotuner.service.SystemEqService
+import kotlinx.coroutines.delay
 
 private fun Context.show(vararg options: Intent) {
     for (i in options) try { startActivity(i); return } catch (e: ActivityNotFoundException) { } catch (e: SecurityException) { }
@@ -49,10 +43,9 @@ fun TidalPage(vm: TunerViewModel) {
     val context = LocalContext.current
     val remote = vm.tidal
     var installed by remember { mutableStateOf(remote.installed) }
-    var allowed by remember { mutableStateOf(remote.allowed) }
     LifecycleResumeEffect(remote) {
-        installed = remote.installed; allowed = remote.allowed; remote.start()
-        onPauseOrDispose { remote.stop() }
+        installed = remote.installed
+        onPauseOrDispose { }
     }
     if (!installed) {
         Notice("TIDAL isn't on this phone", "Install the TIDAL app and sign in there. Then you can search it, control it and use your equalizer on it from here.", "Get TIDAL") {
@@ -71,7 +64,7 @@ fun TidalPage(vm: TunerViewModel) {
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Deck.glass, focusedContainerColor = Deck.glass), shape = MaterialTheme.shapes.small)
             Button(::find, Modifier.heightIn(min = 52.dp), enabled = q.isNotBlank(), shape = MaterialTheme.shapes.small) { Text("Search") }
         }
-        if (allowed) RemoteDeck(vm) else AccessCard(context)
+        RemoteDeck(vm)
         OutlinedButton({ if (!remote.open(context)) vm.messages.value = "TIDAL didn't open" }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text("Open TIDAL") }
         HorizontalDivider(color = Deck.line)
         TidalEq(vm)
@@ -79,52 +72,27 @@ fun TidalPage(vm: TunerViewModel) {
 }
 
 @Composable
-fun RemoteDeck(vm: TunerViewModel) {
-    val now by vm.tidal.now.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Deck.glass).border(1.dp, Deck.line, MaterialTheme.shapes.medium).padding(14.dp), Arrangement.spacedBy(14.dp)) {
-        val n = now
-        if (n == null) {
-            Text("Nothing playing in TIDAL", style = MaterialTheme.typography.titleMedium)
-            Text("Start a song in TIDAL and its controls appear here.", style = MaterialTheme.typography.bodyMedium, color = Deck.muted)
-            return@Column
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(84.dp)) {
-                Artwork(null, false, 84.dp)
-                n.art?.let { a -> Image(remember(a) { a.asImageBitmap() }, null, Modifier.fillMaxSize().clip(MaterialTheme.shapes.small)) }
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(if (n.playing) "Playing in TIDAL" else "Paused in TIDAL", style = MaterialTheme.typography.labelMedium, color = if (n.playing) Deck.trace else Deck.muted)
-                Text(n.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (n.artist.isNotBlank()) Text(n.artist, style = MaterialTheme.typography.titleSmall, color = Deck.lamp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+private fun RemoteDeck(vm: TunerViewModel) {
+    val own by vm.now.collectAsStateWithLifecycle()
+    val remote = vm.tidal
+    var active by remember { mutableStateOf(remote.somethingPlaying) }
+    // Remembered so that Play still works after pausing from here.
+    var pausedHere by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(remote) { while (true) { active = remote.somethingPlaying; if (active) pausedHere = false; delay(700) } }
+    // Media buttons go to whichever app played last, so leave them off while that is Radio Tuner itself.
+    val playing = active && !own.playing
+    val usable = playing || pausedHere && !own.playing
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Deck.glass).border(1.dp, Deck.line, MaterialTheme.shapes.medium).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+        Text(when { playing -> "Playing"; usable -> "Paused"; else -> "Nothing playing in TIDAL" }, style = MaterialTheme.typography.titleMedium, color = if (playing) Deck.trace else Deck.text)
         Row(Modifier.fillMaxWidth().height(60.dp), Arrangement.spacedBy(8.dp)) {
-            DeckKey("Previous in TIDAL", vm.tidal::previous, Modifier.weight(1f).fillMaxHeight(), icon = Icons.Rounded.SkipPrevious)
-            DeckKey(if (n.playing) "Pause TIDAL" else "Play TIDAL", vm.tidal::toggle, Modifier.weight(1.7f).fillMaxHeight(), lit = n.playing,
-                icon = if (n.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, iconSize = 34.dp)
-            DeckKey("Next in TIDAL", vm.tidal::next, Modifier.weight(1f).fillMaxHeight(), icon = Icons.Rounded.SkipNext)
+            DeckKey("Previous in TIDAL", remote::previous, Modifier.weight(1f).fillMaxHeight(), icon = Icons.Rounded.SkipPrevious, enabled = usable)
+            DeckKey(if (playing) "Pause TIDAL" else "Play TIDAL", { if (playing) { remote.pause(); pausedHere = true; active = false } else remote.play() },
+                Modifier.weight(1.7f).fillMaxHeight(), lit = playing, icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, iconSize = 34.dp, enabled = usable)
+            DeckKey("Next in TIDAL", remote::next, Modifier.weight(1f).fillMaxHeight(), icon = Icons.Rounded.SkipNext, enabled = usable)
         }
+        Text(if (usable) "These buttons work the music app that played last." else "Start a song in TIDAL, then control it from here.", style = MaterialTheme.typography.bodySmall, color = Deck.muted)
     }
 }
-
-@Composable
-private fun AccessCard(context: Context) =
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Deck.panel).padding(14.dp), Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Control TIDAL from here")
-        Text("Android allows this through its notification access switch. Radio Tuner uses it only to show and control the song. It never reads your notifications.",
-            style = MaterialTheme.typography.bodyMedium, color = Deck.muted)
-        Button({
-            val name = ComponentName(context, PlayerAccessService::class.java).flattenToString()
-            val general = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-            if (Build.VERSION.SDK_INT >= 30) context.show(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, name), general)
-            else context.show(general)
-        }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text("Turn on access") }
-        if (Build.VERSION.SDK_INT >= 33) {
-            Text("If Android says the setting is restricted, open App info, tap ⋮ at the top, choose “Allow restricted settings”, then try again.", style = MaterialTheme.typography.bodySmall, color = Deck.muted)
-            TextButton({ context.show(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }) { Text("App info") }
-        }
-    }
 
 @Composable
 private fun TidalEq(vm: TunerViewModel) {

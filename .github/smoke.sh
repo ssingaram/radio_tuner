@@ -2,6 +2,11 @@
 # Installs the finished APK, opens it, presses play, and fails on any crash.
 set -e
 mkdir -p shots
+# Play Protect in Singapore blocks sideloaded apps that declare any of these.
+AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+"$AAPT" dump xmltree --file AndroidManifest.xml RadioTuner-*.apk > shots/manifest.txt
+grep -q 'ssingaram' shots/manifest.txt
+if grep -E 'READ_SMS|RECEIVE_SMS|NOTIFICATION_LISTENER|BIND_ACCESSIBILITY' shots/manifest.txt; then echo "::error::Play Protect would block this"; exit 1; fi
 adb install RadioTuner-*.apk
 adb shell pm grant com.ssingaram.radiotuner android.permission.POST_NOTIFICATIONS
 adb logcat -c

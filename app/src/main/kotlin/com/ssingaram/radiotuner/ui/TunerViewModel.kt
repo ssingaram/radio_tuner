@@ -202,5 +202,5 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { messages.value = "Android did not allow this file to be deleted" }
     }
 
-    override fun onCleared() { tidal.stop(); controller?.release() }
+    override fun onCleared() { controller?.release() }
 }

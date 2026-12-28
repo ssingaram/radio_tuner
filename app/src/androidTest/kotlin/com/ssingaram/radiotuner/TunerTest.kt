@@ -227,50 +227,31 @@ class TunerTest {
         until("stops") { SystemEqService.status.value.isBlank() }
     }
 
-    /** TIDAL can't be installed here, so a stand-in player checks the same remote control path. */
-    @Test fun anotherPlayerCanBeShownAndControlled() {
-        device.executeShellCommand("cmd notification allow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
-        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val other = main {
-            android.media.session.MediaSession(ins.targetContext, "stand-in").apply {
-                setCallback(object : android.media.session.MediaSession.Callback() {
-                    override fun onPause() { asked += "pause"; play(false) }
-                    override fun onPlay() { asked += "play"; play(true) }
-                    override fun onSkipToNext() { asked += "next" }
-                    fun play(on: Boolean) = setPlaybackState(state(on))
-                })
-                setMetadata(android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "Stand-in song").putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Someone").build())
-                setPlaybackState(state(true)); isActive = true
-            }
-        }
+    /** Play Protect in Singapore refuses sideloaded apps that declare any of these. */
+    @Test fun asksForNothingPlayProtectBlocks() {
+        val pm = app.packageManager
+        val info = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS or android.content.pm.PackageManager.GET_SERVICES)
+        val asked = info.requestedPermissions.orEmpty().toList() + info.services.orEmpty().mapNotNull { it.permission }
+        assertTrue("$asked", asked.none { it.contains("SMS") || it.contains("NOTIFICATION_LISTENER") || it.contains("ACCESSIBILITY") })
+    }
+
+    /** TIDAL can't be installed here, so the page and its media buttons are tried on Radio Tuner's own player. */
+    @Test fun tidalPageAndMediaButtons() {
         val remote = PlayerRemote(app, app.packageName)
-        until("access is on") { remote.allowed }
-        main { remote.start() }
-        until("song is shown") { remote.now.value?.title == "Stand-in song" && remote.now.value?.playing == true }
-        main { remote.toggle() }
-        until("pauses") { remote.now.value?.playing == false }
-        main { remote.next(); remote.toggle() }
-        until("plays again") { remote.now.value?.playing == true }
-        assertEquals(listOf("pause", "next", "play"), asked.toList())
-        main { remote.stop() }
+        play()
+        main { remote.pause() }; until("media button pauses") { !browser.playWhenReady }
+        main { remote.play() }; until("media button plays") { browser.isPlaying }
+        assertEquals("https://tidal.com/search?q=AC%2FDC%20live", PlayerRemote.tidalSearch(" AC/DC live ").toString())
+        main { browser.stop() }
         PlayerRemote.remoteApp = app.packageName
         try {
-            openApp(); tap("Music"); tap("TIDAL"); shot("16-tidal-playing")
+            openApp(); tap("Music"); tap("TIDAL"); shot("16-tidal")
             tap("Equalizer on TIDAL"); until("equalizer on") { app.tuner.store.systemEq.value == SystemEqMode.ALL_SOUND }; Thread.sleep(1000); shot("17-tidal-eq")
             tap("Equalizer on TIDAL"); until("equalizer off") { app.tuner.store.systemEq.value == SystemEqMode.OFF }
-            device.executeShellCommand("cmd notification disallow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
-            tap("Files"); tap("TIDAL"); shot("18-tidal-access")
             main { app.tuner.store.tunePicks.set(mapOf("" to "Samsung Galaxy Buds4 Pro")); app.tuner.eq.load("Galaxy Buds4 Pro") }
             tap("Equalizer"); tap("Parametric"); shot("19-buds4pro")
         } finally { PlayerRemote.remoteApp = PlayerRemote.TIDAL }
-        main { other.release() }
-        assertEquals("https://tidal.com/search?q=AC%2FDC%20live", PlayerRemote.tidalSearch(" AC/DC live ").toString())
-        device.executeShellCommand("cmd notification disallow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
     }
-
-    private fun state(on: Boolean): android.media.session.PlaybackState = android.media.session.PlaybackState.Builder()
-        .setActions(android.media.session.PlaybackState.ACTION_PLAY or android.media.session.PlaybackState.ACTION_PAUSE or android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT)
-        .setState(if (on) android.media.session.PlaybackState.STATE_PLAYING else android.media.session.PlaybackState.STATE_PAUSED, 0, 1f).build()
 
     private fun shot(name: String) { Thread.sleep(900); device.executeShellCommand("screencap -p /sdcard/Download/$name.png") }
     private fun tap(text: String) { val o = device.wait(Until.findObject(By.text(text)), 8000); assertNotNull("“$text” is on screen", o)
