@@ -57,5 +57,6 @@ object AutoTune {
         val words = q.lowercase().split(' ', '-').map(::key).filter { it.isNotEmpty() }
         if (words.isEmpty()) return all
         return all.filter { h -> val n = key(h.name); words.all { it in n } }
+            .sortedBy { '(' in it.name } // plain models before "(ANC on)" and other variants
     }
 }
