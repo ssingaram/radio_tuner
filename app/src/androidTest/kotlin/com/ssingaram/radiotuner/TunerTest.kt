@@ -154,7 +154,11 @@ class TunerTest {
         until("file plays") { browser.isPlaying && browser.currentPosition > 1000 && browser.duration != C.TIME_UNSET }
         assertTrue("file is heard", heard(1000.0) > -30)
         main { browser.stop() }
-        runBlocking { assertTrue(app.tuner.music.delete(raw)); assertTrue(app.tuner.music.delete(wav)) }
+        runBlocking {
+            assertEquals("first file deleted", Result.success(null), app.tuner.music.delete(raw))
+            assertEquals("second file deleted", Result.success(null), app.tuner.music.delete(wav))
+            assertTrue("both gone", app.tuner.music.tracks.value.none { it.fileName == raw.fileName || it.fileName == wav.fileName })
+        }
     }
 
     @Test fun carBrowsingAndFavourites() {
@@ -222,7 +226,11 @@ class TunerTest {
         .setState(if (on) android.media.session.PlaybackState.STATE_PLAYING else android.media.session.PlaybackState.STATE_PAUSED, 0, 1f).build()
 
     private fun shot(name: String) { Thread.sleep(900); device.executeShellCommand("screencap -p /sdcard/Download/$name.png") }
-    private fun tap(text: String) { val o = device.wait(Until.findObject(By.text(text)), 8000); assertNotNull("“$text” is on screen", o); o.click() }
+    private fun tap(text: String) { val o = device.wait(Until.findObject(By.text(text)), 8000); assertNotNull("“$text” is on screen", o)
+        // Tab names can also appear in the page above; the tab bar is always lowest.
+        device.findObjects(By.text(text)).maxByOrNull { it.visibleBounds.top }!!.click()
+        device.waitForIdle()
+    }
 
     /** Walks every screen with the live station directory and keeps pictures for review. */
     @Test fun zScreens() {

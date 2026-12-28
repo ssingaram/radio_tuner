@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -196,6 +197,7 @@ fun MusicScreen(vm: TunerViewModel, now: Now) {
     val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     var allowed by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it; vm.refreshMusic() }
+    val approve = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.refreshMusic() }
     val tracks by vm.music.tracks.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableIntStateOf(0) }
     val recs = page == 1
@@ -227,6 +229,6 @@ fun MusicScreen(vm: TunerViewModel, now: Now) {
     }
     remove?.let { x ->
         AlertDialog({ remove = null }, title = { Text("Delete this recording?") }, text = { Text("${x.fileName} will be removed from this phone. This can't be undone.") },
-            confirmButton = { TextButton({ vm.delete(x); remove = null }) { Text("Delete") } }, dismissButton = { TextButton({ remove = null }) { Text("Cancel") } })
+            confirmButton = { TextButton({ vm.delete(x) { approve.launch(IntentSenderRequest.Builder(it).build()) }; remove = null }) { Text("Delete") } }, dismissButton = { TextButton({ remove = null }) { Text("Cancel") } })
     }
 }

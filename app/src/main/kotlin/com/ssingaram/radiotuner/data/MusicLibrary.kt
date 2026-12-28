@@ -2,13 +2,17 @@ package com.ssingaram.radiotuner.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import com.ssingaram.radiotuner.audio.Recorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Audio files on the device, including recordings made by this app. */
 class MusicLibrary(private val context: Context) {
@@ -39,9 +43,27 @@ class MusicLibrary(private val context: Context) {
         state.value = out.filter { it.isRecording }.sortedByDescending { it.id } + out.filter { !it.isRecording }
     }
 
-    suspend fun delete(t: Track): Boolean = withContext(Dispatchers.IO) {
-        val ok = runCatching { context.contentResolver.delete(t.uri, null, null) > 0 }.getOrDefault(false)
+    /** Null when deleted; otherwise Android's own approval dialog, or an exception when it can't be done. */
+    suspend fun delete(t: Track): Result<IntentSender?> = withContext(Dispatchers.IO) {
+        val cr = context.contentResolver
+        val r: Result<IntentSender?> = try {
+            // Android renumbers a file when it rescans it, so fall back to finding it by name.
+            val gone = cr.delete(t.uri, null, null) > 0 || locate(t.fileName)?.let { cr.delete(it, null, null) > 0 } ?: true
+            if (gone) Result.success(null) else Result.failure(IOException("Android kept the file"))
+        } catch (e: SecurityException) {
+            // Made before the app was last reinstalled, so Android wants the owner of the phone to agree.
+            if (Build.VERSION.SDK_INT >= 30) runCatching { MediaStore.createDeleteRequest(cr, listOf(locate(t.fileName) ?: t.uri)).intentSender }
+            else Result.failure(e)
+        }
+        r.exceptionOrNull()?.let { Log.w("RadioTuner", "Could not delete ${t.uri}", it) }
         refresh()
-        ok
+        r
+    }
+
+    private fun locate(fileName: String): Uri? {
+        val m = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        return context.contentResolver.query(m, arrayOf(MediaStore.Audio.Media._ID),
+            "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?", arrayOf(fileName, "${Recorder.FOLDER}%"), null)
+            ?.use { if (it.moveToFirst()) ContentUris.withAppendedId(m, it.getLong(0)) else null }
     }
 }

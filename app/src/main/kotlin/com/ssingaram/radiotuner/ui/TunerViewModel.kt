@@ -2,6 +2,7 @@ package com.ssingaram.radiotuner.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.IntentSender
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -198,7 +199,10 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshMusic() { viewModelScope.launch { music.refresh() } }
-    fun delete(x: Track) = viewModelScope.launch { messages.value = if (music.delete(x)) "Recording deleted" else "Android did not allow this file to be deleted" }
+    fun delete(x: Track, approve: (IntentSender) -> Unit) = viewModelScope.launch {
+        music.delete(x).onSuccess { if (it != null) approve(it) else messages.value = "Recording deleted" }
+            .onFailure { messages.value = "Android did not allow this file to be deleted" }
+    }
 
     override fun onCleared() { tidal.stop(); controller?.release() }
 }
