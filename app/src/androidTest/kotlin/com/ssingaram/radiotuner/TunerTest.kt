@@ -144,7 +144,7 @@ class TunerTest {
             assertEquals("tone balance, parametric $parametric", d.curveDb(1000.0) - d.curveDb(110.0), tilt() - before, 1.0)
             assertEquals("volume, parametric $parametric", loud, loudness(), 1.0)
         }
-        tap("Undo"); assertTrue(app.tuner.store.eq.value.graphicOn)
+        tap("Undo"); until("undo returns to the tuned 10-band") { app.tuner.store.eq.value.graphicOn && !app.tuner.store.eq.value.parametricOn }
     }
 
     @Test fun surroundStaysOnWhileOtherAppsAreEqualized() {
