@@ -54,6 +54,12 @@ data class EqSettings(
 
 object BuiltInPresets {
     private fun g(vararg v: Double) = EqSettings(graphic = v.map { it.toFloat() })
+    /**
+     * A gentle starting point for the BYD Sealion 7's Dynaudio system, set by judgement and not measured:
+     * a little more punch and clarity over road noise, on a system reviewers already call neutral.
+     */
+    const val CAR = "BYD Sealion 7"
+
     /** The same correction auto tune uses; see tools/pack_headphones.py for where it comes from. */
     private val buds4Pro = EqSettings(graphicOn = false, parametricOn = true, bands = listOf(
         ParamBand(FilterType.LOW_SHELF, 26f, -1.7f, 0.9f), ParamBand(FilterType.PEAK, 323f, -1f, 0.89f), ParamBand(FilterType.PEAK, 706f, 0.9f, 2.36f),
@@ -64,6 +70,7 @@ object BuiltInPresets {
     val all: List<Pair<String, EqSettings>> = listOf(
         "Flat" to g(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
         "Galaxy Buds4 Pro" to buds4Pro,
+        CAR to g(2.0, 3.0, 1.5, -1.0, 0.0, 0.0, 0.5, 1.0, 1.0, 0.5),
         "Bass lift" to g(5.0, 4.5, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
         "Clear speech" to g(-6.0, -4.0, -2.0, -1.0, 0.0, 2.0, 3.5, 3.0, 1.0, 0.0),
         "Warm" to g(2.0, 2.5, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -2.0, -2.5),

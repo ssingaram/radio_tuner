@@ -10,9 +10,12 @@ import com.ssingaram.radiotuner.data.MusicLibrary
 import com.ssingaram.radiotuner.data.RadioDirectory
 import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.Store
+import com.ssingaram.radiotuner.service.CarLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 /** Objects shared by the screens and the background services, which all live in one process. */
 class TunerApp : Application() {
@@ -23,6 +26,7 @@ class TunerApp : Application() {
     lateinit var logos: LogoStore; private set
     lateinit var eq: EqHub; private set
     lateinit var recorder: Recorder; private set
+    lateinit var car: CarLink; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     suspend fun findStation(id: String): Station? = store.favourites.value.firstOrNull { it.id == id } ?: radio.known(id)
@@ -37,6 +41,8 @@ class TunerApp : Application() {
         logos = LogoStore(this)
         eq = EqHub(store, scope)
         recorder = Recorder(this)
+        car = CarLink(this, scope)
+        scope.launch { combine(car.connected, store.carEqOn.flow) { c, _ -> c }.collect { eq.onCar(it) } }
     }
 }
 

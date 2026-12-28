@@ -50,6 +50,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     val eq = t.eq
     val recorder = t.recorder
     val music = t.music
+    val inCar = t.car.connected
     val tidal = PlayerRemote(app, PlayerRemote.remoteApp)
 
     private var controller: MediaController? = null

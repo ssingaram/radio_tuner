@@ -3,6 +3,7 @@ package com.ssingaram.radiotuner.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ssingaram.radiotuner.core.BuiltInPresets
 import com.ssingaram.radiotuner.core.EqSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +36,16 @@ class Store(context: Context) {
     /** Name of the preset the current EQ came from; blank once it has been changed by hand. */
     val eqName = Saved(p, "eqName", "Flat", { it }, { it })
     /** The listener's own EQ, kept aside while a station's attached EQ is playing. */
-    val eqAside = Saved<SavedEq?>(p, "eqAside", null, { s -> if (s.isEmpty()) null else JSONObject(s).let { SavedEq(it.getString("name"), eqFromJson(it.getJSONObject("eq"))) } },
+    val eqAside = maybeEq("eqAside", null)
+
+    val carEqOn = Saved(p, "carEqOn", true, { it.toBoolean() }, { it.toString() })
+    /** What plays through Android Auto, including any changes made while in the car. */
+    val carEq = maybeEq("carEq", SavedEq(BuiltInPresets.CAR, BuiltInPresets.all.first { it.first == BuiltInPresets.CAR }.second))
+    /** The setting from before the car connected; null when not in the car. */
+    val carAside = maybeEq("carAside", null)
+
+    private fun maybeEq(key: String, default: SavedEq?) = Saved<SavedEq?>(p, key, default,
+        { s -> if (s.isEmpty()) null else JSONObject(s).let { SavedEq(it.getString("name"), eqFromJson(it.getJSONObject("eq"))) } },
         { it?.let { v -> JSONObject().put("name", v.name).put("eq", v.settings.toJson()).toString() } ?: "" })
     val savedEqs = Saved(p, "savedEqs", emptyList<SavedEq>(),
         { s -> JSONArray(s).let { a -> List(a.length()) { i -> a.getJSONObject(i).let { SavedEq(it.getString("name"), eqFromJson(it.getJSONObject("eq"))) } } } },

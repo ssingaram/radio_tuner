@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -93,6 +95,8 @@ fun EqScreen(vm: TunerViewModel, now: Now, wide: Boolean) {
         SurroundLine(vm, eq)
         HorizontalDivider(color = Deck.line)
         VolumeLine(vm, eq)
+        HorizontalDivider(color = Deck.line)
+        InTheCar(vm)
         HorizontalDivider(color = Deck.line)
         OtherApps(vm)
         Spacer(Modifier.height(20.dp))
@@ -277,6 +281,31 @@ private fun VolumeLine(vm: TunerViewModel, eq: EqSettings) {
     SwitchLine("Keep volume steady", eq.keepVolume, { on -> vm.eq.edit { it.copy(keepVolume = on, preampDb = if (on) it.preampDb else step(matched, 0.5f).coerceIn(-24f, 12f)) } },
         details = if (eq.keepVolume) "Matches the original loudness, so only the tone changes" else "Set the level yourself. The limiter still catches peaks.")
     if (!eq.keepVolume) Knob("Preamp", dbText(eq.preampDb), (eq.preampDb + 24f) / 36f, { x -> vm.eq.edit { it.copy(preampDb = step(x * 36 - 24, 0.5f)) } }, "dB, from −24 to +12", "%.1f".format(eq.preampDb), true) { v -> vm.eq.edit { it.copy(preampDb = v.coerceIn(-24f, 12f)) } }
+}
+
+@Composable
+private fun InTheCar(vm: TunerViewModel) {
+    val on by vm.store.carEqOn.flow.collectAsStateWithLifecycle()
+    val car by vm.store.carEq.flow.collectAsStateWithLifecycle()
+    val connected by vm.inCar.collectAsStateWithLifecycle()
+    val saved by vm.store.savedEqs.flow.collectAsStateWithLifecycle()
+    var pick by remember { mutableStateOf(false) }
+    val name = car?.name.orEmpty()
+    SwitchLine("Android Auto setting", on, vm.store.carEqOn::set, details = when {
+        !on -> "The car uses whatever is set here"
+        connected -> "In the car now, using $name. Changes you make now are kept for the car."
+        else -> "Switches to $name in the car, then back again afterwards"
+    })
+    if (on) OutlinedButton({ pick = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small) { Text("Change car setting") }
+    if (pick) AlertDialog({ pick = false }, title = { Text("Car setting") }, text = {
+        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+            items(saved.map { it.name } + BuiltInPresets.all.map { it.first }.filter { n -> saved.none { it.name == n } }) { n ->
+                Row(Modifier.fillMaxWidth().clickable { vm.eq.setCarEq(n); pick = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(name == n, null, Modifier.padding(8.dp)); Text(n)
+                }
+            }
+        }
+    }, confirmButton = { TextButton({ pick = false }) { Text("Cancel") } })
 }
 
 @Composable

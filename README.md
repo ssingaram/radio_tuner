@@ -10,6 +10,7 @@ Internet radio and music player for Android with a studio-grade equalizer.
 - **Other apps**: the same curve can be applied to the phone's other sound
 - **TIDAL**: search the TIDAL app, control it and use the equalizer on it (TIDAL itself does the playing)
 - **Recording**: MP3 and AAC stations exactly as broadcast, or WAV with the equalizer applied
+- **Car setting**: switches to its own equalizer setting while Android Auto is connected
 - **Android Auto**, local music, live spectrum and level meters
 
 Needs Android 10 or later. Download the APK from [Releases](../../releases).

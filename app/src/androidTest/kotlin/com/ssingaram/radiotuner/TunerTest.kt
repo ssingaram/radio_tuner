@@ -73,6 +73,7 @@ class TunerTest {
         main {
             app.tuner.radio.remember(listOf(station))
             app.tuner.store.eq.set(EqSettings()); app.tuner.store.eqName.set("Flat"); app.tuner.store.eqAside.set(null)
+            app.tuner.store.carAside.set(null); app.tuner.store.carEqOn.set(true); app.tuner.eq.setCarEq("BYD Sealion 7")
             app.tuner.store.favourites.set(emptyList()); app.tuner.store.stationEq.set(emptyMap()); app.tuner.store.savedEqs.set(emptyList()); app.tuner.store.tunePicks.set(emptyMap()); app.tuner.store.tuneWide.set(false)
         }
         openApp() // Android 15 gives sound only to apps that are open or already playing.
@@ -265,6 +266,25 @@ class TunerTest {
         assertTrue("logo from the website, got ${Integer.toHexString(p)}", android.graphics.Color.red(p) > 230 && android.graphics.Color.green(p) < 40)
     }
 
+    @Test fun carSettingComesAndGoes() {
+        val s = app.tuner.store; val eq = app.tuner.eq
+        assertEquals("no car here", false, app.tuner.car.connected.value)
+        main {
+            s.saveEq("My talk", EqSettings(graphic = List(10) { 3f })); s.attachEq(station.id, "My talk")
+            eq.load("Galaxy Buds4 Pro"); eq.onStation(station.id)
+            assertEquals("My talk", s.eqName.value)
+            eq.onCar(true); assertEquals("BYD Sealion 7", s.eqName.value); assertEquals(3f, s.eq.value.graphic[1])
+            eq.onStation("own-other"); eq.onCar(true); assertEquals("stays through a station change", "BYD Sealion 7", s.eqName.value)
+            eq.edit { it.copy(graphic = it.graphic.toMutableList().also { g -> g[1] = 1f }) }
+            eq.onCar(false); assertEquals("back to the earbuds", "Galaxy Buds4 Pro", s.eqName.value); assertTrue(s.eq.value.parametricOn)
+            eq.onStation(station.id); assertEquals("My talk", s.eqName.value)
+            eq.onCar(true); assertEquals("change kept for the car", 1f, s.eq.value.graphic[1]); assertEquals("BYD Sealion 7, adjusted", s.eqName.value)
+            eq.onCar(false); assertEquals("station's own setting again", "My talk", s.eqName.value)
+            eq.onStation(null); assertEquals("Galaxy Buds4 Pro", s.eqName.value)
+            s.carEqOn.set(false); eq.onCar(true); assertEquals("switched off", "Galaxy Buds4 Pro", s.eqName.value)
+        }
+    }
+
     /** Play Protect in Singapore refuses sideloaded apps that declare any of these. */
     @Test fun asksForNothingPlayProtectBlocks() {
         val pm = app.packageManager
@@ -319,7 +339,7 @@ class TunerTest {
         assertEquals("Harman wide, Sony WH-1000XM4", app.tuner.store.eqName.value)
         tap("Parametric"); tap("Tune the parametric"); shot("13-tuned-parametric")
         assertTrue(app.tuner.store.eq.value.parametricOn && !app.tuner.store.eq.value.graphicOn)
-        device.swipe(540, 1500, 540, 300, 30); device.swipe(540, 1500, 540, 300, 30); shot("14-eq-lower")
+        repeat(4) { device.swipe(540, 1500, 540, 300, 30) }; shot("14-eq-lower")
         tap("Tuner"); tap("Equalizer")
         main { app.tuner.eq.load("Car") }
         tap("Parametric"); shot("5-eq-parametric")

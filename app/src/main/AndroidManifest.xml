@@ -13,6 +13,8 @@
 
     <queries>
         <package android:name="com.aspiro.tidal" />
+        <!-- Android Auto says here whether a car is connected. -->
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <!-- Many radio stations still broadcast over plain http. -->

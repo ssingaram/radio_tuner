@@ -58,14 +58,45 @@ class EqHub(private val store: Store, scope: CoroutineScope) {
         store.eqName.set(name)
     }
 
+    private fun put(e: SavedEq) { store.eq.set(e.settings); store.eqName.set(e.name) }
+    private fun now() = SavedEq(store.eqName.value, store.eq.value)
+    private var station: String? = null
+
     /** Applies a station's attached EQ, or returns to the listener's own setting when there is none. */
     fun onStation(stationId: String?) {
+        station = stationId
+        if (store.carAside.value != null) return // The car's setting suits the car's speakers whatever is playing.
         val name = stationId?.let { store.stationEq.value[it] }?.takeIf { find(it) != null }
         if (name != null) {
-            if (store.eqAside.value == null) store.eqAside.set(SavedEq(store.eqName.value, store.eq.value))
+            if (store.eqAside.value == null) store.eqAside.set(now())
             if (store.eqName.value != name) load(name)
-        } else store.eqAside.value?.let {
-            store.eq.set(it.settings); store.eqName.set(it.name); store.eqAside.set(null)
+        } else store.eqAside.value?.let { put(it); store.eqAside.set(null) }
+    }
+
+    /** Swaps in the car's setting while Android Auto is connected, and puts the previous one back afterwards. */
+    fun onCar(connected: Boolean) {
+        val inCar = store.carAside.value != null
+        val want = connected && store.carEqOn.value
+        if (want && !inCar) {
+            store.eqAside.value?.let { put(it); store.eqAside.set(null) }
+            store.carAside.set(now())
+            store.carEq.value?.let(::put)
+        } else if (!want && inCar) {
+            // Keep what was changed on the road for the next drive.
+            val c = now(); val was = store.carEq.value?.name.orEmpty().removeSuffix(ADJUSTED)
+            store.carEq.set(if (c.name.isBlank()) c.copy(name = was + ADJUSTED) else c)
+            store.carAside.value?.let(::put)
+            store.carAside.set(null)
+            onStation(station)
         }
     }
+
+    /** Chooses what the car uses, at once if it is connected. */
+    fun setCarEq(name: String) {
+        val e = SavedEq(name, (find(name) ?: return).copy(enabled = true))
+        store.carEq.set(e)
+        if (store.carAside.value != null) put(e)
+    }
+
+    private companion object { const val ADJUSTED = ", adjusted" }
 }
