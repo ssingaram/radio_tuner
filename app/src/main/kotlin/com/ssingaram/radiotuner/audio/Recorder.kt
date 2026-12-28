@@ -35,7 +35,10 @@ class Recorder(private val context: Context) {
         private const val WAV_LIMIT = 4_000_000_000L
     }
 
-    private class Job(val uri: Uri, val fd: ParcelFileDescriptor, val exact: Boolean, val afterEq: Boolean) {
+    private class Job(val uri: Uri, val fd: ParcelFileDescriptor, val ext: String?, val afterEq: Boolean) {
+        val exact get() = ext != null
+        /** Broadcast bytes waiting for the first whole frame. */
+        var waiting = ByteArray(0)
         val file = FileOutputStream(fd.fileDescriptor)
         var bytes = 0L
         var channels = 0
@@ -91,14 +94,16 @@ class Recorder(private val context: Context) {
         }
     }
 
-    private fun append(j: Job, b: ByteArray) {
+    private fun append(j: Job, chunk: ByteArray) {
+        var b = chunk
         if (job !== j) return
         try {
             var off = 0
             if (j.exact && !j.synced) {
-                val s = AudioFrames.firstSync(b, 0, b.size)
-                if (s < 0) return
-                off = s; j.synced = true
+                b = j.waiting + chunk
+                val s = AudioFrames.firstSync(b, j.ext!!)
+                if (s < 0 && b.size < 65536) { j.waiting = b; return }
+                off = s.coerceAtLeast(0); j.synced = true; j.waiting = ByteArray(0)
             }
             j.file.write(b, off, b.size - off)
             j.bytes += b.size - off
@@ -123,7 +128,7 @@ class Recorder(private val context: Context) {
                     put(MediaStore.Audio.Media.IS_PENDING, 1)
                 }) ?: throw IOException("Android did not create the file")
                 val fd = cr.openFileDescriptor(uri, "rw") ?: throw IOException("Android did not open the file")
-                val j = Job(uri, fd, exactExt != null, format == RecordFormat.WITH_EQ)
+                val j = Job(uri, fd, exactExt, format == RecordFormat.WITH_EQ)
                 val back = synchronized(lock) {
                     job = j
                     if (j.exact) tail(backlogBytes(bufferedMs, fallbackKbps)) else null

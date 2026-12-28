@@ -47,8 +47,8 @@ fun AutoTuneCard(vm: TunerViewModel, parametric: Boolean) {
             Text(when {
                 target === AutoTune.general && device != null && found == null -> "“$device” is connected but not in the list. Pick the closest model, or use this general balance."
                 target === AutoTune.general -> "A general Harman-style balance. Pick your headphones for a true match."
-                target === found -> "Connected now. Tunes to the ${target.kind.target} target."
-                else -> "Tunes to the ${target.kind.target} target."
+                else -> (if (target === found) "Connected now. " else "") +
+                    if (target.kind == Headphone.Kind.STYLE) "Tunes to a Harman-style curve." else "Tunes to the ${target.kind.target} target."
             }, style = MaterialTheme.typography.bodySmall, color = Deck.muted)
         }
         Segments(listOf(false to "Harman", true to "Harman + surround"), wide, vm.store.tuneWide::set)

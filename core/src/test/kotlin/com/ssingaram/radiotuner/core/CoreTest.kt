@@ -233,13 +233,26 @@ class CoreTest {
     }
 
     @Test fun formats() {
-        assertEquals(3, AudioFrames.firstSync(byteArrayOf(1, 2, 3, -1, 0xFB.toByte(), 0x90.toByte(), 0, 0), 0, 8))
         assertEquals("aac", AudioFrames.rawExtension("audio/aacp; charset=x")); assertNull(AudioFrames.rawExtension("application/ogg"))
         assertEquals("http://a/b", Playlists.firstStream("[playlist]\nFile1=http://a/b\nTitle1=x"))
         assertEquals("https://c/d", Playlists.firstStream("#EXTM3U\n#EXTINF:-1,x\nhttps://c/d\n"))
         assertEquals("AC DC live", safeFileName("AC/DC: live."))
         val o = ByteArray(6); Wav.encode24(floatArrayOf(1f, -1f), 2, o)
         assertContentEquals(byteArrayOf(-1, -1, 127, 0, 0, -128), o)
+    }
+
+    @Test fun recordingsStartOnARealFrame() {
+        val f = listOf("../app/src/androidTest/assets/tone.mp3", "app/src/androidTest/assets/tone.mp3").map(::File).first { it.exists() }
+        val mp3 = f.readBytes()
+        // Cut the stream at every possible place in the first frames; it must always resume on a frame boundary.
+        val starts = HashSet<Int>(); var p = 0
+        while (p + 4 < mp3.size) { starts += p; p += 144 * 128000 / 44100 + ((mp3[p + 2].toInt() shr 1) and 1) }
+        for (cut in 0 until 6000) assertTrue(cut + AudioFrames.firstSync(mp3.copyOfRange(cut, cut + 3000), "mp3") in starts, "cut at $cut")
+        // ADTS: three 100-byte frames behind junk that includes a lone fake header.
+        val h = byteArrayOf(-1, 0xF1.toByte(), 0x50, 0x80.toByte(), (100 shr 3).toByte(), ((100 and 7) shl 5).toByte(), 0)
+        val aac = h + ByteArray(20) + (h + ByteArray(93)) + (h + ByteArray(93)) + (h + ByteArray(93))
+        assertEquals(27, AudioFrames.firstSync(aac, "aac"))
+        assertEquals(-1, AudioFrames.firstSync(aac, "mp3"))
     }
 
     @Test fun systemBandsFollowTheCurve() {

@@ -33,15 +33,39 @@ class IcyStripper(private val interval: Int) {
 }
 
 object AudioFrames {
-    /** Offset of the first MPEG or ADTS frame header, or -1. */
-    fun firstSync(b: ByteArray, off: Int, len: Int): Int {
-        for (i in off until off + len - 2) {
-            if (b[i].toInt() and 0xFF != 0xFF) continue
-            val h = b[i + 1].toInt() and 0xFF
-            if (h and 0xF6 == 0xF0) return i // ADTS AAC
-            val rate = b[i + 2].toInt() and 0xFF
-            if (h and 0xE0 == 0xE0 && h and 0x18 != 0x08 && h and 0x06 != 0 &&
-                rate and 0xF0 != 0xF0 && rate and 0x0C != 0x0C) return i // MPEG audio
+    private val L3_V1 = intArrayOf(0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320)
+    private val L2_V1 = intArrayOf(0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384)
+    private val L23_V2 = intArrayOf(0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160)
+    private val RATES = intArrayOf(44100, 48000, 32000)
+
+    /** Length of the frame whose header starts at [i], or 0 when there is no valid "mp3" or "aac" header there. */
+    private fun frameLength(b: ByteArray, i: Int, end: Int, ext: String): Int {
+        if (i + 7 > end || b[i].toInt() and 0xFF != 0xFF) return 0
+        fun u(k: Int) = b[i + k].toInt() and 0xFF
+        if (ext == "aac") {
+            if (u(1) and 0xF6 != 0xF0 || (u(2) shr 2) and 15 > 12) return 0
+            val n = ((u(3) and 3) shl 11) or (u(4) shl 3) or (u(5) shr 5)
+            return if (n > 7) n else 0
+        }
+        if (u(1) and 0xE0 != 0xE0) return 0
+        val version = (u(1) shr 3) and 3; val layer = (u(1) shr 1) and 3; val rate = u(2) shr 4; val fs = (u(2) shr 2) and 3
+        if (version == 1 || layer == 0 || layer == 3 || rate == 0 || rate == 15 || fs == 3) return 0
+        val v1 = version == 3
+        val kbps = (if (!v1) L23_V2 else if (layer == 1) L3_V1 else L2_V1)[rate]
+        val hz = RATES[fs] / (if (v1) 1 else if (version == 2) 2 else 4)
+        val samples = if (layer == 1 && !v1) 576 else 1152
+        return samples / 8 * kbps * 1000 / hz + ((u(2) shr 1) and 1)
+    }
+
+    /**
+     * Offset of the first real frame, or -1. Bytes that merely look like a header turn up inside
+     * frames all the time, so the two frames after it must be where it says they are.
+     */
+    fun firstSync(b: ByteArray, ext: String): Int {
+        for (i in 0 until b.size - 7) {
+            val n = frameLength(b, i, b.size, ext); if (n == 0) continue
+            val m = frameLength(b, i + n, b.size, ext); if (m == 0) continue
+            if (frameLength(b, i + n + m, b.size, ext) > 0) return i
         }
         return -1
     }
