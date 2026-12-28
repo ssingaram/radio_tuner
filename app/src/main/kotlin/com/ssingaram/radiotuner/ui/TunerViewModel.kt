@@ -50,7 +50,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     val eq = t.eq
     val recorder = t.recorder
     val music = t.music
-    val tidal = PlayerRemote(app, PlayerRemote.TIDAL)
+    val tidal = PlayerRemote(app, PlayerRemote.remoteApp)
 
     private var controller: MediaController? = null
     private val _now = MutableStateFlow(Now())

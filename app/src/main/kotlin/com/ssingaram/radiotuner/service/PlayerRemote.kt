@@ -92,6 +92,8 @@ class PlayerRemote(private val context: Context, private val target: String) {
 
     companion object {
         const val TIDAL = "com.aspiro.tidal"
+        /** Replaced only by tests, where TIDAL can't be installed. */
+        var remoteApp = TIDAL
         fun tidalSearch(q: String): Uri = Uri.Builder().scheme("https").authority("tidal.com").appendPath("search").appendQueryParameter("q", q.trim()).build()
     }
 }

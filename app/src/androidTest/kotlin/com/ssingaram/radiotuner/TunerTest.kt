@@ -216,7 +216,16 @@ class TunerTest {
         main { remote.next(); remote.toggle() }
         until("plays again") { remote.now.value?.playing == true }
         assertEquals(listOf("pause", "next", "play"), asked.toList())
-        main { remote.stop(); other.release() }
+        main { remote.stop() }
+        PlayerRemote.remoteApp = app.packageName
+        try {
+            openApp(); tap("Music"); tap("TIDAL"); shot("16-tidal-playing")
+            tap("Equalizer on TIDAL"); until("equalizer on") { app.tuner.store.systemEq.value == SystemEqMode.ALL_SOUND }; Thread.sleep(1000); shot("17-tidal-eq")
+            tap("Equalizer on TIDAL"); until("equalizer off") { app.tuner.store.systemEq.value == SystemEqMode.OFF }
+            device.executeShellCommand("cmd notification disallow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
+            tap("Files"); tap("TIDAL"); shot("18-tidal-access")
+        } finally { PlayerRemote.remoteApp = PlayerRemote.TIDAL }
+        main { other.release() }
         assertEquals("https://tidal.com/search?q=AC%2FDC%20live", PlayerRemote.tidalSearch(" AC/DC live ").toString())
         device.executeShellCommand("cmd notification disallow_listener ${app.packageName}/com.ssingaram.radiotuner.service.PlayerAccessService")
     }
