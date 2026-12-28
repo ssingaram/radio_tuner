@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssingaram.radiotuner.core.BuiltInPresets
@@ -74,10 +75,13 @@ fun EqScreen(vm: TunerViewModel, now: Now, wide: Boolean) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val sel = selected.coerceIn(0, (eq.bands.size - 1).coerceAtLeast(0))
 
+    LaunchedEffect(Unit) { vm.loadHeadphones() }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         PresetBar(vm, eq)
         CurveEditor(vm, eq, now, parametric, sel, if (wide) 300 else 220) { selected = it }
         Segments(listOf(false to "10-band", true to "Parametric"), parametric, { parametric = it })
+        AutoTuneCard(vm, parametric)
         if (!parametric) {
             SwitchLine("10-band section", eq.graphicOn, { on -> vm.eq.edit { it.copy(graphicOn = on) } })
             Faders(eq.graphic, eq.enabled && eq.graphicOn) { i, g -> vm.eq.edit { s -> s.copy(graphicOn = true, graphic = s.graphic.toMutableList().also { it[i] = g }) } }
@@ -86,7 +90,9 @@ fun EqScreen(vm: TunerViewModel, now: Now, wide: Boolean) {
             BandEditor(vm, eq, sel) { selected = it }
         }
         HorizontalDivider(color = Deck.line)
-        PreampLine(vm, eq)
+        SurroundLine(vm, eq)
+        HorizontalDivider(color = Deck.line)
+        VolumeLine(vm, eq)
         HorizontalDivider(color = Deck.line)
         OtherApps(vm)
         Spacer(Modifier.height(20.dp))
@@ -103,7 +109,7 @@ private fun PresetBar(vm: TunerViewModel, eq: EqSettings) {
         Box(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).background(Deck.panel).border(1.dp, Deck.line, MaterialTheme.shapes.small)
                 .clickable(onClickLabel = "Choose a setting") { menu = true }.padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name.ifBlank { "Custom" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(name.ifBlank { "Custom" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Rounded.ArrowDropDown, null, tint = Deck.muted)
             }
             DropdownMenu(menu, { menu = false }) {
@@ -116,7 +122,7 @@ private fun PresetBar(vm: TunerViewModel, eq: EqSettings) {
         Switch(eq.enabled, { on -> vm.eq.edit { it.copy(enabled = on) } }, Modifier.semantics { contentDescription = "Equalizer" }, colors = SwitchDefaults.colors(
             checkedThumbColor = Deck.glass, checkedTrackColor = Deck.lamp, uncheckedThumbColor = Deck.muted, uncheckedTrackColor = Deck.glass, uncheckedBorderColor = Deck.line))
     }
-    if (save) AskDialog("Save equalizer setting", name.takeIf { n -> saved.any { it.name == n } } ?: "", "Save", { save = false },
+    if (save) AskDialog("Save equalizer setting", name.takeIf { n -> BuiltInPresets.all.none { it.first == n } } ?: "", "Save", { save = false },
         note = "Kept under Favourites. Using an existing name replaces it.") { n ->
         vm.store.saveEq(n, vm.store.eq.value.copy(enabled = true)); vm.store.eqName.set(n); vm.messages.value = "“$n” saved to Favourites"; save = false
     }
@@ -258,11 +264,19 @@ private fun Knob(label: String, value: String, pos: Float, onSlide: (Float) -> U
 }
 
 @Composable
-private fun PreampLine(vm: TunerViewModel, eq: EqSettings) {
-    val auto = remember(eq) { EqDesign.of(eq.copy(enabled = true, autoPreamp = true), 48000.0).preampDb.toFloat() }
-    SwitchLine("Automatic preamp", eq.autoPreamp, { on -> vm.eq.edit { it.copy(autoPreamp = on, preampDb = if (on) it.preampDb else step(auto, 0.5f).coerceIn(-24f, 12f)) } },
-        details = if (eq.autoPreamp) "Lowered by ${"%.1f".format(abs(auto))} dB so boosts don't distort" else "Set the level yourself. The limiter still catches peaks.")
-    if (!eq.autoPreamp) Knob("Preamp", dbText(eq.preampDb), (eq.preampDb + 24f) / 36f, { x -> vm.eq.edit { it.copy(preampDb = step(x * 36 - 24, 0.5f)) } }, "dB, from −24 to +12", "%.1f".format(eq.preampDb), true) { v -> vm.eq.edit { it.copy(preampDb = v.coerceIn(-24f, 12f)) } }
+private fun SurroundLine(vm: TunerViewModel, eq: EqSettings) = Column {
+    SectionTitle("Surround")
+    Knob("Width", if (eq.surround < 0.005f) "Off" else "%.0f %%".format(eq.surround * 100), eq.surround, { x -> vm.eq.edit { it.copy(surround = step(x, 0.05f)) } },
+        "Percent, from 0 to 100", "%.0f".format(eq.surround * 100)) { v -> vm.eq.edit { it.copy(surround = (v / 100).coerceIn(0f, 1f)) } }
+    Text("Opens up the space around the music. Voices stay in the centre.", style = MaterialTheme.typography.bodySmall, color = Deck.muted)
+}
+
+@Composable
+private fun VolumeLine(vm: TunerViewModel, eq: EqSettings) {
+    val matched = remember(eq) { EqDesign.of(eq.copy(enabled = true, keepVolume = true), 48000.0).preampDb.toFloat() }
+    SwitchLine("Keep volume steady", eq.keepVolume, { on -> vm.eq.edit { it.copy(keepVolume = on, preampDb = if (on) it.preampDb else step(matched, 0.5f).coerceIn(-24f, 12f)) } },
+        details = if (eq.keepVolume) "Matches the original loudness, so only the tone changes" else "Set the level yourself. The limiter still catches peaks.")
+    if (!eq.keepVolume) Knob("Preamp", dbText(eq.preampDb), (eq.preampDb + 24f) / 36f, { x -> vm.eq.edit { it.copy(preampDb = step(x * 36 - 24, 0.5f)) } }, "dB, from −24 to +12", "%.1f".format(eq.preampDb), true) { v -> vm.eq.edit { it.copy(preampDb = v.coerceIn(-24f, 12f)) } }
 }
 
 @Composable
@@ -274,7 +288,7 @@ private fun OtherApps(vm: TunerViewModel) {
     Segments(listOf(SystemEqMode.OFF to "Off", SystemEqMode.ALL_SOUND to "All sound", SystemEqMode.PER_APP to "Per app"), mode, { vm.store.systemEq.set(it); SystemEqService.sync(context) })
     Text(when (mode) {
         SystemEqMode.OFF -> "Use this equalizer for music and video apps too. Turn off any other equalizer first, such as Samsung's."
-        SystemEqMode.ALL_SOUND -> "Uses Android's own audio effects, so it is a little less precise than inside Radio Tuner."
+        SystemEqMode.ALL_SOUND -> "Uses Android's own audio effects, so it is a little less precise than inside Radio Tuner. Surround is not included."
         SystemEqMode.PER_APP -> "Works with apps that announce their playback, as most music players do. If the app was already playing, restart it."
     }, style = MaterialTheme.typography.bodySmall, color = Deck.muted)
     if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.labelLarge, color = if ("refused" in status) Deck.record else Deck.trace)

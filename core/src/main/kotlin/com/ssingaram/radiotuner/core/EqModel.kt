@@ -24,8 +24,12 @@ data class EqSettings(
     val graphic: List<Float> = FLAT_GRAPHIC,
     val parametricOn: Boolean = false,
     val bands: List<ParamBand> = DEFAULT_BANDS,
-    val autoPreamp: Boolean = true,
+    /** Match the loudness of the untouched sound, so only the tone changes. */
+    val keepVolume: Boolean = true,
+    /** Used only when [keepVolume] is off. */
     val preampDb: Float = 0f,
+    /** 0 = off, 1 = widest. */
+    val surround: Float = 0f,
 ) {
     companion object {
         const val MAX_GAIN = 12f

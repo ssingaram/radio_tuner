@@ -52,7 +52,7 @@ data class SavedEq(val name: String, val settings: EqSettings)
 
 fun EqSettings.toJson(): JSONObject = JSONObject()
     .put("enabled", enabled).put("graphicOn", graphicOn).put("graphic", JSONArray(graphic.map { it.toDouble() }))
-    .put("parametricOn", parametricOn).put("autoPreamp", autoPreamp).put("preamp", preampDb.toDouble())
+    .put("parametricOn", parametricOn).put("keepVolume", keepVolume).put("surround", surround.toDouble()).put("preamp", preampDb.toDouble())
     .put("bands", JSONArray(bands.map {
         JSONObject().put("type", it.type.name).put("freq", it.freq.toDouble()).put("gain", it.gainDb.toDouble())
             .put("q", it.q.toDouble()).put("on", it.enabled)
@@ -71,7 +71,8 @@ fun eqFromJson(o: JSONObject): EqSettings {
             ParamBand(FilterType.valueOf(x.getString("type")), x.getDouble("freq").toFloat(), x.getDouble("gain").toFloat(),
                 x.getDouble("q").toFloat(), x.optBoolean("on", true))
         },
-        autoPreamp = o.optBoolean("autoPreamp", true),
+        keepVolume = o.optBoolean("keepVolume", o.optBoolean("autoPreamp", true)), // earlier name
+        surround = o.optDouble("surround", 0.0).toFloat(),
         preampDb = o.optDouble("preamp", 0.0).toFloat(),
     )
 }

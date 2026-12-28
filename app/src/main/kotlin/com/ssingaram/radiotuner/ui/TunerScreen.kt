@@ -167,7 +167,7 @@ private fun SettingsDialog(vm: TunerViewModel, onDismiss: () -> Unit) {
             SectionTitle("Android Auto", Modifier.padding(top = 8.dp))
             Text("Because this app is not from the Play Store, open Android Auto's settings, tap Version ten times, then turn on “Unknown sources” in its developer settings.",
                 style = MaterialTheme.typography.bodySmall, color = Deck.muted)
-            Text("Version ${BuildConfig.VERSION_NAME}. Station list from radio-browser.info.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = Deck.muted)
+            Text("Version ${BuildConfig.VERSION_NAME}. Station list from radio-browser.info. Headphone data from AutoEq by Jaakko Pasanen, MIT licence.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = Deck.muted)
         }
     }, confirmButton = { TextButton(onDismiss) { Text("Close") } })
 }

@@ -10,7 +10,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.ssingaram.radiotuner.core.AutoTune
+import com.ssingaram.radiotuner.core.Headphone
 import com.ssingaram.radiotuner.data.Country
+import com.ssingaram.radiotuner.data.SavedEq
 import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.Track
 import com.ssingaram.radiotuner.service.PlaybackService
@@ -21,7 +24,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
@@ -52,6 +57,14 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     private val _countries = MutableStateFlow<List<Country>>(emptyList())
     val countries = _countries.asStateFlow()
     val messages = MutableStateFlow<String?>(null)
+
+    private val _headphones = MutableStateFlow<List<Headphone>>(emptyList())
+    val headphones = _headphones.asStateFlow()
+    val connected = t.headphones.connected.stateIn(viewModelScope, SharingStarted.WhileSubscribed(2000), null)
+    /** The output that was connected when a model was picked by hand; blank for none, null if nothing was picked. */
+    val pickedFor = MutableStateFlow<String?>(null)
+    /** The setting to go back to after an auto tune. */
+    val beforeTune = MutableStateFlow<SavedEq?>(null)
     private var searchJob: Job? = null
 
     init {
@@ -121,6 +134,20 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
         val id = now.value.mediaId?.takeIf { now.value.isStation }?.removePrefix("st:") ?: return null
         return t.radio.known(id) ?: store.favourites.value.firstOrNull { it.id == id } ?: store.recents.value.firstOrNull { it.id == id }
     }
+
+    fun loadHeadphones() {
+        if (_headphones.value.isEmpty()) viewModelScope.launch { _headphones.value = runCatching { t.headphones.all() }.getOrDefault(emptyList()) }
+    }
+
+    fun pickHeadphone(h: Headphone, device: String?) { store.tuneFor.set(h.name); pickedFor.value = device ?: "" }
+
+    fun autoTune(h: Headphone, parametric: Boolean, wide: Boolean) {
+        beforeTune.value = SavedEq(store.eqName.value, store.eq.value)
+        store.eq.set(AutoTune.apply(store.eq.value, h, parametric, wide))
+        store.eqName.set((if (wide) "Harman wide" else "Harman") + if (h === AutoTune.general) "" else ", ${h.name}")
+    }
+
+    fun undoTune() { beforeTune.value?.let { store.eq.set(it.settings); store.eqName.set(it.name) }; beforeTune.value = null }
 
     fun toggleRecord() = PlaybackService.toggleRecording(getApplication())
 

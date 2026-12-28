@@ -18,6 +18,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.ssingaram.radiotuner.core.EqSettings
+import com.ssingaram.radiotuner.core.KMeter
 import com.ssingaram.radiotuner.core.SpectrumAnalyzer
 import com.ssingaram.radiotuner.data.RecordFormat
 import com.ssingaram.radiotuner.data.Station
@@ -98,10 +99,29 @@ class TunerTest {
         assertTrue("still playing after title change", main { browser.isPlaying })
         val before = heard(1000.0)
         assertTrue("1 kHz tone is heard, $before dB", before > -30)
-        main { app.tuner.eq.edit { it.copy(graphic = List(10) { i -> if (i == 5) -12f else 0f }) } }
+        main { app.tuner.eq.edit { it.copy(keepVolume = false, graphic = List(10) { i -> if (i == 5) -12f else 0f }) } }
         Thread.sleep(3500)
         assertEquals("12 dB cut at 1 kHz", before - 12f, heard(1000.0), 0.7f)
         assertEquals("MP3", PlaybackService.format.value?.codec)
+    }
+
+    /** Loudness of the last few seconds actually sent to the speaker. */
+    private fun loudness(): Double {
+        val s = app.tuner.eq.scope; val n = 60000; val l = FloatArray(n); val r = FloatArray(n); s.read(l, r, 0)
+        return 10 * Math.log10(KMeter(2, s.sampleRate).measure(n) { i -> (if (i % 2 == 0) l[i / 2] else r[i / 2]).toDouble() })
+    }
+
+    @Test fun volumeHoldsWhenTheEqChanges() {
+        play(); Thread.sleep(1500)
+        val flat = loudness()
+        for (name in listOf("Rock", "Clear speech", "Bass lift")) {
+            main { app.tuner.eq.load(name) }
+            Thread.sleep(5000)
+            assertEquals("$name loudness", flat, loudness(), 1.0)
+        }
+        main { app.tuner.eq.edit { it.copy(enabled = false) } }
+        Thread.sleep(2500)
+        assertEquals("switched off", flat, loudness(), 0.5)
     }
 
     private fun record(f: RecordFormat, ms: Long): com.ssingaram.radiotuner.data.Track {
@@ -184,6 +204,14 @@ class TunerTest {
         tap("Search"); Thread.sleep(6000); shot("2-search")
         device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = "jazz"; Thread.sleep(6000); shot("3-search-jazz") }
         tap("Equalizer"); shot("4-eq-10band")
+        tap("Speaker or car"); device.wait(Until.findObject(By.text("Brand or model")), 5000)
+        device.findObject(By.clazz("android.widget.EditText")).text = "sony xm4"; shot("11-headphones")
+        tap("Sony WH-1000XM4"); tap("Harman + surround"); tap("Tune the 10-band"); shot("12-tuned-10band")
+        assertEquals("Harman wide, Sony WH-1000XM4", app.tuner.store.eqName.value)
+        tap("Parametric"); tap("Tune the parametric"); shot("13-tuned-parametric")
+        assertTrue(app.tuner.store.eq.value.parametricOn && !app.tuner.store.eq.value.graphicOn)
+        device.swipe(540, 1500, 540, 300, 30); device.swipe(540, 1500, 540, 300, 30); shot("14-eq-lower")
+        tap("Tuner"); tap("Equalizer")
         main { app.tuner.eq.load("Car") }
         tap("Parametric"); shot("5-eq-parametric")
         tap("Favourites"); shot("6-fav-stations")

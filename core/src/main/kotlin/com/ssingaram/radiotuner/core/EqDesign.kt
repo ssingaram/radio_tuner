@@ -6,8 +6,10 @@ import kotlin.math.*
 class Section(val slot: Int, val biquad: Biquad)
 
 /** A finished filter set for one sample rate, with the gain that goes in front of it. */
-class EqDesign(val sections: List<Section>, val preampDb: Double, val fs: Double) {
+class EqDesign(val sections: List<Section>, val preampDb: Double, val fs: Double, val keepVolume: Boolean = false, val surround: Double = 0.0) {
     val preamp: Double = 10.0.pow(preampDb / 20)
+
+    val isPlain get() = sections.isEmpty() && surround == 0.0
 
     /** Filter response in dB, without the preamp. */
     fun curveDb(freq: Double): Double = sections.sumOf { it.biquad.responseDb(freq, fs) }
@@ -23,20 +25,29 @@ class EqDesign(val sections: List<Section>, val preampDb: Double, val fs: Double
                 if (b.enabled) Biquad.design(b.type, b.freq.toDouble(), b.gainDb.toDouble(), b.q.toDouble(), fs)
                     ?.let { out += Section(100 + i, it) }
             }
-            val preamp = if (s.autoPreamp) -peakDb(out, fs) else s.preampDb.toDouble()
-            return EqDesign(out, preamp, fs)
+            val preamp = if (s.keepVolume) -loudnessShiftDb(out, fs) else s.preampDb.toDouble()
+            return EqDesign(out, preamp, fs, s.keepVolume, s.surround.toDouble().coerceIn(0.0, 1.0))
         }
 
-        fun peakDb(sections: List<Section>, fs: Double): Double {
+        /** Third-octave levels of typical music with the ear's (BS.1770 K) weighting already added, 25 Hz to 16 kHz. */
+        private val EAR_WEIGHTED_MUSIC = doubleArrayOf(
+            -16.0, -10.5, -6.0, -3.0, -1.4, -0.6, -0.6, -0.9, -1.4, -2.0, -2.6, -3.2, -3.8, -4.2, -4.6, -4.8,
+            -4.4, -3.8, -3.4, -3.6, -4.2, -5.0, -6.0, -7.2, -8.6, -10.2, -12.4, -15.0, -18.5,
+        )
+
+        /** How much louder typical music would sound through these filters, in dB. */
+        fun loudnessShiftDb(sections: List<Section>, fs: Double): Double {
             if (sections.isEmpty()) return 0.0
-            var best = 0.0
-            val top = min(20000.0, fs * 0.49)
-            val n = 400
-            for (i in 0..n) {
-                val f = 15.0 * (top / 15.0).pow(i.toDouble() / n)
-                best = max(best, sections.sumOf { it.biquad.responseDb(f, fs) })
+            var before = 0.0; var after = 0.0
+            EAR_WEIGHTED_MUSIC.forEachIndexed { i, w ->
+                val f = 25.0 * 2.0.pow(i / 3.0)
+                if (f < fs * 0.49) {
+                    val p = 10.0.pow(w / 10)
+                    before += p
+                    after += p * 10.0.pow(sections.sumOf { it.biquad.responseDb(f, fs) } / 10)
+                }
             }
-            return best
+            return 10 * log10(after / before)
         }
 
         /**

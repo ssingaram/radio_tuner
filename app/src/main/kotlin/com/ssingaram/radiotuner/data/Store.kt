@@ -48,6 +48,9 @@ class Store(context: Context) {
     val recordFormat = Saved(p, "recordFormat", RecordFormat.ORIGINAL, { RecordFormat.valueOf(it) }, { it.name })
     val systemEq = Saved(p, "systemEq", SystemEqMode.OFF, { SystemEqMode.valueOf(it) }, { it.name })
     val country = Saved(p, "country", "", { it }, { it })
+    /** Headphone model last chosen for auto tune. */
+    val tuneFor = Saved(p, "tuneFor", "", { it }, { it })
+    val tuneWide = Saved(p, "tuneWide", false, { it.toBoolean() }, { it.toString() })
     val lastPlayed = Saved(p, "lastPlayed", "", { it }, { it })
 
     fun isFavourite(id: String) = favourites.value.any { it.id == id }

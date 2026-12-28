@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import com.ssingaram.radiotuner.audio.EqHub
 import com.ssingaram.radiotuner.audio.Recorder
+import com.ssingaram.radiotuner.data.Headphones
 import com.ssingaram.radiotuner.data.MusicLibrary
 import com.ssingaram.radiotuner.data.RadioDirectory
 import com.ssingaram.radiotuner.data.Store
@@ -16,6 +17,7 @@ class TunerApp : Application() {
     lateinit var store: Store; private set
     lateinit var radio: RadioDirectory; private set
     lateinit var music: MusicLibrary; private set
+    lateinit var headphones: Headphones; private set
     lateinit var eq: EqHub; private set
     lateinit var recorder: Recorder; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -25,6 +27,7 @@ class TunerApp : Application() {
         store = Store(this)
         radio = RadioDirectory(this)
         music = MusicLibrary(this)
+        headphones = Headphones(this)
         eq = EqHub(store, scope)
         recorder = Recorder(this)
     }

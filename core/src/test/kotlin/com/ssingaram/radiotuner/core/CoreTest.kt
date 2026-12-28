@@ -1,5 +1,6 @@
 package com.ssingaram.radiotuner.core
 
+import java.io.File
 import kotlin.math.*
 import kotlin.random.Random
 import kotlin.test.*
@@ -65,7 +66,7 @@ class CoreTest {
     }
 
     @Test fun measuredToneMatchesCurve() {
-        val s = EqSettings(graphicOn = false, parametricOn = true, autoPreamp = false,
+        val s = EqSettings(graphicOn = false, parametricOn = true, keepVolume = false,
             bands = listOf(ParamBand(FilterType.PEAK, 1000f, 6f, 2f), ParamBand(FilterType.LOW_SHELF, 200f, -4f, 0.7f)))
         val d = EqDesign.of(s, 48000.0)
         for (f in listOf(60.0, 1000.0, 3000.0)) {
@@ -89,10 +90,101 @@ class CoreTest {
         assertTrue(o.all { abs(it) <= 0.9851f }, "max ${o.maxOf { abs(it) }}")
     }
 
-    @Test fun autoPreampPreventsBoostOverload() {
-        val d = EqDesign.of(graphicOnly(12, 9, 0, 0, 0, 0, 0, 4, 8, 12), 48000.0)
-        var f = 20.0
-        while (f < 20000) { assertTrue(d.curveDb(f) + d.preampDb < 0.1); f *= 1.03 }
+    /** Dense, mastered-loud "music": shaped noise with a beat, compressed to near full scale. */
+    private fun loudMusic(fs: Int, sec: Int, bass: Double, treble: Double): FloatArray {
+        val r = Random(7); val n = fs * sec; val x = DoubleArray(n * 2)
+        val lo = Biquad.design(FilterType.LOW_SHELF, 150.0, bass, 0.7, fs.toDouble())
+        val hi = Biquad.design(FilterType.HIGH_SHELF, 2500.0, treble, 0.5, fs.toDouble())
+        for (c in 0..1) {
+            var p0 = 0.0; var p1 = 0.0; var p2 = 0.0; val z = DoubleArray(4)
+            for (i in 0 until n) {
+                val w = r.nextDouble() * 2 - 1
+                p0 = 0.99765 * p0 + w * 0.0990460; p1 = 0.96300 * p1 + w * 0.2965164; p2 = 0.57000 * p2 + w * 1.0526913
+                var v = (p0 + p1 + p2 + w * 0.1848) * (0.55 + 0.45 * exp(-(i % (fs / 2)) / (0.12 * fs)))
+                for ((k, q) in listOfNotNull(lo, hi).withIndex()) { val y = q.b0 * v + z[k * 2]; z[k * 2] = q.b1 * v - q.a1 * y + z[k * 2 + 1]; z[k * 2 + 1] = q.b2 * v - q.a2 * y; v = y }
+                x[i * 2 + c] = v
+            }
+        }
+        val rms = sqrt(x.sumOf { it * it } / x.size)
+        return FloatArray(x.size) { (tanh(x[it] / rms * 0.32) * 0.97).toFloat() }
+    }
+
+    private fun loudness(x: FloatArray, from: Int, fs: Int): Double {
+        val m = KMeter(2, fs); val y = x.copyOfRange(from * 2, x.size)
+        return 10 * log10(m.measure(y.size / 2) { y[it].toDouble() })
+    }
+
+    @Test fun volumeStaysTheSame() {
+        val fs = 44100
+        val curves = mapOf(
+            "bass lift" to BuiltInPresets.all.first { it.first == "Bass lift" }.second, "rock" to BuiltInPresets.all.first { it.first == "Rock" }.second,
+            "speech" to BuiltInPresets.all.first { it.first == "Clear speech" }.second,
+            "one slider up" to graphicOnly(0, 0, 0, 0, 0, 12, 0, 0, 0, 0), "all up" to graphicOnly(8, 8, 8, 8, 8, 8, 8, 8, 8, 8),
+            "big bass" to graphicOnly(12, 10, 6, 0, 0, 0, 0, 0, 0, 0), "treble" to graphicOnly(0, 0, 0, 0, 0, 0, 0, 6, 9, 9),
+            "surround" to EqSettings(surround = 1f), "auto" to AutoTune.apply(EqSettings(), AutoTune.general, true, true),
+        )
+        for ((bass, treble) in listOf(0.0 to 0.0, 8.0 to -4.0, -6.0 to 5.0)) {
+            val x = loudMusic(fs, 9, bass, treble); val ref = loudness(x, fs * 4, fs)
+            for ((name, s) in curves) {
+                val e = EqEngine(2, fs).apply { submit(EqDesign.of(s, fs.toDouble())) }
+                val d = loudness(run(e, x), fs * 4, fs) - ref
+                println("  bass %+.0f treble %+.0f  %-14s %+.2f dB".format(bass, treble, name, d))
+                // A full +12 dB on music that is already at maximum level has nowhere left to go.
+                assertTrue(abs(d) < if (12f in s.graphic) 2.0 else 0.5, "$name on ($bass, $treble) changed volume by $d dB")
+            }
+        }
+    }
+
+    @Test fun firstMomentAfterSwitchingOnIsAlsoSteady() {
+        val fs = 44100; val x = loudMusic(fs, 6, 0.0, 0.0)
+        val e = EqEngine(2, fs).apply { submit(EqDesign.of(EqSettings(enabled = false), fs.toDouble())) }
+        val o = x.copyOf(); val t = FloatArray(2000)
+        for (b in 0 until x.size / 2000) {
+            if (b == fs * 3 / 1000) e.submit(EqDesign.of(BuiltInPresets.all.first { it.first == "Rock" }.second, fs.toDouble()))
+            x.copyInto(t, 0, b * 2000, (b + 1) * 2000); e.process(t, 1000); t.copyInto(o, b * 2000)
+        }
+        fun part(y: FloatArray) = loudness(y.copyOfRange((fs * 3.05).toInt() * 2, (fs * 4.05).toInt() * 2), 0, fs)
+        assertEquals(part(x), part(o), 1.5)
+    }
+
+    @Test fun manualPreampIsObeyed() {
+        val e = EqEngine(2, 48000).apply { submit(EqDesign.of(EqSettings(keepVolume = false, preampDb = -6f), 48000.0)) }
+        val o = run(e, sine(1000.0, 48000, 24000, 0.5))
+        assertEquals(0.5 * 10.0.pow(-6 / 20.0), o.drop(20000).maxOf { abs(it) }.toDouble(), 0.002)
+    }
+
+    @Test fun surroundVanishesInMonoAndWidensStereo() {
+        val fs = 48000; val r = Random(5)
+        val x = DoubleArray(fs * 2) { (r.nextDouble() - 0.5) * 0.4 }; val y = x.copyOf()
+        Surround(fs, 1.0).process(y, fs)
+        fun side(v: DoubleArray) = (0 until fs).sumOf { (v[it * 2] - v[it * 2 + 1]).pow(2) }
+        for (i in 0 until fs) assertEquals(x[i * 2] + x[i * 2 + 1], y[i * 2] + y[i * 2 + 1], 1e-9)
+        assertTrue(side(y) > side(x) * 2)
+    }
+
+    @Test fun limiterStaysCleanOnSustainedBass() {
+        val fs = 48000; val e = EqEngine(1, fs).apply { submit(EqDesign.of(EqSettings(keepVolume = false, preampDb = 6f), fs.toDouble())) }
+        val o = run(e, sine(50.0, fs, fs * 4, 0.95, 1)); val n = fs; val at = fs * 3
+        fun level(h: Int): Double { var a = 0.0; var b = 0.0; for (i in 0 until n) { a += o[at + i] * cos(2 * PI * 50 * h * i / fs); b += o[at + i] * sin(2 * PI * 50 * h * i / fs) }; return hypot(a, b) }
+        val thd = sqrt((2..10).sumOf { level(it).pow(2) }) / level(1)
+        assertTrue(thd < 0.01, "distortion ${thd * 100} %")
+    }
+
+    @Test fun headphoneProfiles() {
+        val f = listOf("../app/src/main/assets/headphones.bin", "app/src/main/assets/headphones.bin").map(::File).first { it.exists() }
+        val all = AutoTune.read(f.inputStream())
+        assertTrue(all.size > 6000)
+        assertTrue(all.all { h -> h.bands.size in 1..EqSettings.MAX_BANDS && h.graphic.all { abs(it) <= 12f } && h.bands.all { it.freq in 20f..20000f && it.q >= 0.2f } })
+        assertEquals("Sony WH-1000XM4", AutoTune.match("WH-1000XM4", all)?.name)
+        assertEquals("Sony WH-1000XM4", AutoTune.match("LE-WH-1000XM4", all)?.name)
+        assertEquals("Samsung Galaxy Buds2 Pro", AutoTune.match("Galaxy Buds2 Pro (3F1A)", all)?.name?.substringBefore(" ("))
+        assertNull(AutoTune.match("My car", all)); assertNull(AutoTune.match("SM-S928B", all))
+        assertTrue(AutoTune.search("sony xm4", all).any { it.name == "Sony WH-1000XM4" })
+        // Both sections should aim at the same broad shape.
+        val h = all.first { it.name == "Sennheiser HD 650" }
+        val p = EqDesign.of(AutoTune.apply(EqSettings(), h, true, false), 48000.0); val g = EqDesign.of(AutoTune.apply(EqSettings(), h, false, false), 48000.0)
+        val d = EqSettings.GRAPHIC_FREQS.drop(1).dropLast(2).map { p.curveDb(it) - g.curveDb(it) }; val mean = d.average()
+        assertTrue(d.all { abs(it - mean) < 2.5 }, "$d")
     }
 
     @Test fun changingSettingsDoesNotClick() {

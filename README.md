@@ -4,7 +4,8 @@ Internet radio and music player for Android with a studio-grade equalizer.
 
 - **Search** stations worldwide by name, genre or country, or add one by its stream address
 - **Favourites** for stations and for saved equalizer settings; a setting can be attached to a station
-- **10-band** and **parametric** equalizer (up to 12 bands) in series, with automatic preamp and a peak limiter
+- **10-band** and **parametric** equalizer (up to 12 bands) in series, with loudness matching, so only the tone changes
+- **Auto tune** either section to the Harman target for about 6,000 headphone models, optionally with a wider surround stage
 - **Other apps**: the same curve can be applied to the phone's other sound
 - **Recording**: MP3 and AAC stations exactly as broadcast, or WAV with the equalizer applied
 - **Android Auto**, local music, live spectrum and level meters
@@ -19,4 +20,6 @@ Needs Android 10 or later. Download the APK from [Releases](../../releases).
 Every push to `main` runs the tests, including on an emulator. To publish an APK, run the **Build** workflow
 from the Actions tab. `VERSION` holds the major and minor number; the build adds the release number.
 
-Station data comes from [radio-browser.info](https://www.radio-browser.info). The Barlow typeface is under the SIL Open Font License.
+Station data comes from [radio-browser.info](https://www.radio-browser.info). Headphone corrections come from
+[AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen and its measurement contributors (MIT licence), packed by
+`tools/pack_headphones.py`. The Barlow typeface is under the SIL Open Font License.
