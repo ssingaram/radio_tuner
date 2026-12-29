@@ -90,6 +90,8 @@ class Syncer(private val context: Context, private val store: Store, private val
         return null
     }
 
+    fun setAll(on: Boolean) { store.syncAdopt.set(on); store.syncAll.set(on) }
+
     fun turnOff() {
         store.syncFile.value.takeIf { it.isNotEmpty() }?.let {
             runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(it), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
@@ -110,12 +112,14 @@ class Syncer(private val context: Context, private val store: Store, private val
             val last = store.syncShadow.value
             val joining = last.isEmpty() && remote.isNotEmpty()
             if (joining) keepBothVersions(remote)
-            val mine = if (joining) Sync.joining(snapshot()) else Sync.stamp(last, snapshot(), time, ::managed)
+            val adopt = if (store.syncAdopt.value) PERSONAL.filter { remote[it]?.value != null }.toSet() else emptySet()
+            val here = snapshot() - adopt
+            val mine = if (joining) Sync.joining(here) else Sync.stamp(last, here, time) { managed(it) && it !in adopt }
             apply(Sync.merge(mine, remote))
             // Applying can settle details such as the order of newly merged favourites; record the settled state.
             val done = Sync.tidy(Sync.stamp(Sync.merge(mine, remote), snapshot(), time, ::managed), time)
             if (done != remote) withContext(Dispatchers.IO) { f.write(encode(done)) }
-            store.syncShadow.set(done)
+            store.syncShadow.set(done); store.syncAdopt.set(false)
             store.syncedAt.set(time)
             state.value = SyncStatus(lastAt = time)
         } catch (e: CancellationException) { state.value = state.value.copy(busy = false); throw e } catch (e: Exception) {

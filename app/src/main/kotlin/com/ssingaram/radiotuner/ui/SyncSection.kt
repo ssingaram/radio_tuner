@@ -39,7 +39,7 @@ fun SyncSection(vm: TunerViewModel) {
             LaunchedEffect(s.lastAt) { while (true) { now = System.currentTimeMillis(); delay(20_000) } }
             Text(when { s.busy -> "Syncing…"; s.problem != null -> s.problem!!; s.lastAt > 0 -> "Synced ${ago(s.lastAt, now)}"; else -> "Waiting to sync" },
                 style = MaterialTheme.typography.titleSmall, color = if (s.problem != null && !s.busy) Deck.record else Deck.trace)
-            SwitchLine("Sync everything", all, vm.store.syncAll::set, details = "Adds the equalizer in use, the other apps switch and recently played")
+            SwitchLine("Sync everything", all, vm.syncer::setAll, details = "Adds the equalizer in use, the other apps switch and recently played")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s.problem != null) OutlinedButton(::join, shape = MaterialTheme.shapes.small) { Text("Choose file") }
                 else OutlinedButton(vm::syncNow, enabled = !s.busy, shape = MaterialTheme.shapes.small) { Text("Sync now") }

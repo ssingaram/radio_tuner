@@ -330,8 +330,11 @@ class TunerTest {
         for (d in listOf(phone, tablet)) { assertEquals(setOf("a", "c", "d"), d.store.favourites.value.map { it.id }.toSet()); assertEquals("DE", d.store.country.value) }
         assertEquals(phone.store.favourites.value, tablet.store.favourites.value)
         // Sync everything also carries the EQ in use.
-        main { phone.store.syncAll.set(true); tablet.store.syncAll.set(true); tablet.hub.load("Rock") }
-        go(tablet); go(phone); assertEquals("Rock", phone.store.eqName.value); assertEquals(tablet.store.eq.value, phone.store.eq.value)
+        main { tablet.hub.load("Rock"); tablet.sync.setAll(true) }
+        go(tablet); go(phone); assertEquals("not until this device wants it", "Flat", phone.store.eqName.value)
+        main { phone.sync.setAll(true) }
+        go(phone); go(tablet); assertEquals("the newcomer takes over the shared one", "Rock", phone.store.eqName.value)
+        main { phone.hub.load("Warm") }; go(phone); go(tablet); assertEquals("Warm", tablet.store.eqName.value); assertEquals(tablet.store.eq.value, phone.store.eq.value)
         // Someone else's file is refused and left alone.
         val other = Shared("{\"shopping\":1}")
         runBlocking(kotlinx.coroutines.Dispatchers.Main) { phone.sync.syncWith(other) }

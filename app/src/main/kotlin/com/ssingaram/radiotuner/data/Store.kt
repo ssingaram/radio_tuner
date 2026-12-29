@@ -69,6 +69,8 @@ class Store(context: Context, name: String = "tuner") {
     val syncFile = Saved(p, "syncFile", "", { it }, { it })
     /** Also sync the EQ in use, the other-apps equalizer and recently played. */
     val syncAll = Saved(p, "syncAll", false, { it.toBoolean() }, { it.toString() })
+    /** Set when [syncAll] has just been turned on: take over what other devices already share before sharing our own. */
+    val syncAdopt = Saved(p, "syncAdopt", false, { it.toBoolean() }, { it.toString() })
     /** Every synced item as it was after the last sync, to tell what has changed here since. */
     val syncShadow = Saved(p, "syncShadow", emptyMap<String, SyncEntry>(), { entriesFromJson(JSONObject(it)) }, { entriesToJson(it).toString() })
     val syncedAt = Saved(p, "syncedAt", 0L, { it.toLong() }, { it.toString() })
