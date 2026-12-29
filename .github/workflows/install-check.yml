@@ -1,0 +1,41 @@
+name: Install check
+on:
+  workflow_dispatch:
+    inputs:
+      android:
+        description: Android system image version, such as 37
+        default: "37"
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the latest release on that Android version
+        env: { GH_TOKEN: "${{ github.token }}", WANT: "${{ inputs.android }}" }
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          S="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$S/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-3[6-9][^ ]*x86_64" | sort -u | tee images.txt
+          IMG=$(grep -E "android-${WANT}(\.[0-9]+)?;google_apis[^;]*;x86_64" images.txt | grep -v tablet | tail -1)
+          test -n "$IMG" || { echo "::error::no image for $WANT"; exit 1; }
+          echo "using $IMG"
+          (yes || true) | "$S/sdkmanager" "$IMG" emulator platform-tools > /dev/null
+          echo no | "$S/avdmanager" create avd -n t -k "$IMG" -d pixel_tablet
+          "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > emu.txt 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 20
+          adb shell 'echo "Android $(getprop ro.build.version.release), API $(getprop ro.build.version.sdk), $(wm size), page $(getconf PAGE_SIZE)"'
+          gh release download --pattern '*.apk'
+          adb install RadioTuner-*.apk
+          adb logcat -c
+          adb shell am start -W -n com.ssingaram.radiotuner/.ui.MainActivity
+          sleep 20
+          adb shell pidof com.ssingaram.radiotuner && echo "RUNNING"
+          adb logcat -d | grep -A25 "FATAL EXCEPTION" || echo "NO CRASH"
+          adb exec-out screencap -p > "$RUNNER_TEMP/s.png"
+          cd "$RUNNER_TEMP" && mkdir p && mv s.png p/tablet.png && cd p && git init -q -b install-check && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Install check"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" install-check
+    permissions: { contents: write }
