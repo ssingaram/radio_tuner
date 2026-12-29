@@ -5,6 +5,9 @@ on:
       android:
         description: Android system image version, such as 37
         default: "37.0"
+      signed_branch:
+        description: Branch holding a signed APK to test and then publish in the latest release
+        default: ""
 jobs:
   install:
     runs-on: ubuntu-latest
@@ -12,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install the latest release on that Android version
-        env: { GH_TOKEN: "${{ github.token }}", WANT: "${{ inputs.android }}" }
+        env: { GH_TOKEN: "${{ github.token }}", WANT: "${{ inputs.android }}", SIGNED: "${{ inputs.signed_branch }}" }
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -31,13 +34,19 @@ jobs:
           tail -5 emu.txt; adb devices
           sleep 20
           adb shell 'echo "Android $(getprop ro.build.version.release), API $(getprop ro.build.version.sdk), $(wm size), page $(getconf PAGE_SIZE)"'
-          gh release download --pattern '*.apk'
+          if [ -n "$SIGNED" ]; then
+            git fetch -q --depth 1 origin "$SIGNED" && git checkout -q FETCH_HEAD -- '*.apk'
+          else
+            gh release download --pattern '*.apk'
+          fi
+          sha256sum RadioTuner-*.apk
           adb install RadioTuner-*.apk
           adb logcat -c
           adb shell am start -W -n com.ssingaram.radiotuner/.ui.MainActivity
           sleep 20
           adb shell pidof com.ssingaram.radiotuner && echo "RUNNING"
-          adb logcat -d | grep -A25 "FATAL EXCEPTION" || echo "NO CRASH"
+          if adb logcat -d | grep -A25 "FATAL EXCEPTION"; then exit 1; else echo "NO CRASH"; fi
+          if [ -n "$SIGNED" ]; then gh release upload "$(gh release view --json tagName --jq .tagName)" RadioTuner-*.apk --clobber && echo "PUBLISHED"; fi
           adb exec-out screencap -p > "$RUNNER_TEMP/s.png"
           cd "$RUNNER_TEMP" && mkdir p && mv s.png p/tablet.png && cd p && git init -q -b install-check && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Install check"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" install-check
