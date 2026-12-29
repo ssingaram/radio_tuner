@@ -255,6 +255,19 @@ class CoreTest {
         assertEquals(-1, AudioFrames.firstSync(aac, "mp3"))
     }
 
+    @Test fun syncMergesItemByItem() {
+        fun e(v: String?, t: Long) = SyncEntry(v, t)
+        val a = mapOf("x" to e("old", 5), "y" to e("mine", 9), "gone" to e(null, 8)); val b = mapOf("x" to e("new", 7), "z" to e("theirs", 3), "gone" to e("back?", 6))
+        val m = Sync.merge(a, b)
+        assertEquals(mapOf("x" to e("new", 7), "y" to e("mine", 9), "gone" to e(null, 8), "z" to e("theirs", 3)), m)
+        assertEquals(m, Sync.merge(b, a)); assertEquals(m, Sync.merge(m, a))
+        assertEquals(Sync.merge(mapOf("t" to e("p", 1)), mapOf("t" to e("q", 1))), Sync.merge(mapOf("t" to e("q", 1)), mapOf("t" to e("p", 1))))
+        // Changes are dated, deletions remembered, untouched items keep their date, and a slow clock can't lose a change.
+        val s = Sync.stamp(mapOf("k" to e("1", 50), "same" to e("s", 2), "del" to e("d", 4), "other" to e("o", 1)), mapOf("k" to "2", "same" to "s", "new" to "n"), 10) { it != "other" }
+        assertEquals(mapOf("k" to e("2", 51), "same" to e("s", 2), "del" to e(null, 10), "other" to e("o", 1), "new" to e("n", 10)), s)
+        assertEquals("there", Sync.merge(Sync.joining(mapOf("c" to "here")), mapOf("c" to e("there", 100)))["c"]?.value)
+    }
+
     @Test fun stationLogos() {
         val html = "<head><link rel='shortcut icon' href=/small.ico><LINK href=\"img/big.png?a=1&amp;b=2\" sizes=\"192x192\" rel=\"icon\"><link rel=mask-icon href=x.svg><link rel=stylesheet href=a.css></head>"
         assertEquals(listOf("https://r.sg/live/img/big.png?a=1&b=2", "https://r.sg/small.ico", "https://r.sg/apple-touch-icon.png", "https://r.sg/favicon.ico"), Logos.fromPage(html, "https://r.sg/live/index.html"))

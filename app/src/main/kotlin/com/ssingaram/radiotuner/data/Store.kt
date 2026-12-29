@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.ssingaram.radiotuner.core.BuiltInPresets
 import com.ssingaram.radiotuner.core.EqSettings
+import com.ssingaram.radiotuner.core.SyncEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,8 +24,8 @@ class Saved<T>(private val p: SharedPreferences, private val key: String, defaul
     inline fun update(f: (T) -> T) = set(f(value))
 }
 
-class Store(context: Context) {
-    private val p = context.getSharedPreferences("tuner", Context.MODE_PRIVATE)
+class Store(context: Context, name: String = "tuner") {
+    private val p = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     private fun stations(s: String) = JSONArray(s).let { a -> List(a.length()) { Station.fromJson(a.getJSONObject(it)) } }
     private fun json(l: List<Station>) = JSONArray(l.map { it.toJson() }).toString()
@@ -63,6 +64,14 @@ class Store(context: Context) {
         { s -> JSONObject(s).let { o -> o.keys().asSequence().associateWith { k -> o.getString(k) } } }, { m -> JSONObject(m).toString() })
     val tuneWide = Saved(p, "tuneWide", false, { it.toBoolean() }, { it.toString() })
     val lastPlayed = Saved(p, "lastPlayed", "", { it }, { it })
+
+    /** Address of the shared file; blank when this device is not syncing. */
+    val syncFile = Saved(p, "syncFile", "", { it }, { it })
+    /** Also sync the EQ in use, the other-apps equalizer and recently played. */
+    val syncAll = Saved(p, "syncAll", false, { it.toBoolean() }, { it.toString() })
+    /** Every synced item as it was after the last sync, to tell what has changed here since. */
+    val syncShadow = Saved(p, "syncShadow", emptyMap<String, SyncEntry>(), { entriesFromJson(JSONObject(it)) }, { entriesToJson(it).toString() })
+    val syncedAt = Saved(p, "syncedAt", 0L, { it.toLong() }, { it.toString() })
 
     fun isFavourite(id: String) = favourites.value.any { it.id == id }
 

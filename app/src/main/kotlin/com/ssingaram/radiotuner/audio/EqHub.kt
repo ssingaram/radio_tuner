@@ -62,6 +62,14 @@ class EqHub(private val store: Store, scope: CoroutineScope) {
     private fun now() = SavedEq(store.eqName.value, store.eq.value)
     private var station: String? = null
 
+    /** The listener's own setting, whatever a station or the car has put in its place for now. */
+    fun base(): SavedEq = store.carAside.value ?: store.eqAside.value ?: now()
+    fun setBase(e: SavedEq) = when {
+        store.carAside.value != null -> store.carAside.set(e)
+        store.eqAside.value != null -> store.eqAside.set(e)
+        else -> put(e)
+    }
+
     /** Applies a station's attached EQ, or returns to the listener's own setting when there is none. */
     fun onStation(stationId: String?) {
         station = stationId

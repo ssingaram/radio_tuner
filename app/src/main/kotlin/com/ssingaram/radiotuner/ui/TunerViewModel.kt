@@ -51,6 +51,8 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     val recorder = t.recorder
     val music = t.music
     val inCar = t.car.connected
+    val syncer = t.syncer
+    fun syncNow() { viewModelScope.launch { syncer.syncNow() } }
     val tidal = PlayerRemote(app, PlayerRemote.remoteApp)
 
     private var controller: MediaController? = null

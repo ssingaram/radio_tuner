@@ -163,7 +163,8 @@ private fun SettingsDialog(vm: TunerViewModel, onDismiss: () -> Unit) {
     val fmt by vm.store.recordFormat.flow.collectAsStateWithLifecycle()
     AlertDialog(onDismiss, title = { Text("Settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-            SectionTitle("Record stations as")
+            SyncSection(vm)
+            SectionTitle("Record stations as", Modifier.padding(top = 8.dp))
             Segments(listOf(RecordFormat.ORIGINAL to "Original", RecordFormat.WITH_EQ to "With equalizer"), fmt, vm.store.recordFormat::set)
             Text(if (fmt == RecordFormat.ORIGINAL) "MP3 and AAC stations are saved exactly as broadcast. Other formats are saved as WAV." else "Saves what you hear as a 24-bit WAV file. About 16 MB a minute.",
                 style = MaterialTheme.typography.bodySmall, color = Deck.muted)

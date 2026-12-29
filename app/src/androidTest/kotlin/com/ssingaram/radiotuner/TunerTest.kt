@@ -285,6 +285,60 @@ class TunerTest {
         }
     }
 
+    /** Two complete sets of settings sharing one file, as a phone and a tablet would. */
+    @Test fun devicesSyncThroughOneFile() {
+        class Shared(var text: String = "", var writes: Int = 0) : com.ssingaram.radiotuner.data.SyncFile {
+            override fun read() = text
+            override fun write(text: String) { this.text = text; writes++ }
+        }
+        class Device(name: String) {
+            val store: com.ssingaram.radiotuner.data.Store
+            val hub: com.ssingaram.radiotuner.audio.EqHub
+            val sync: com.ssingaram.radiotuner.data.Syncer
+            init {
+                app.getSharedPreferences(name, 0).edit().clear().commit()
+                store = com.ssingaram.radiotuner.data.Store(app, name); hub = com.ssingaram.radiotuner.audio.EqHub(store, app.tuner.scope)
+                sync = com.ssingaram.radiotuner.data.Syncer(app, store, hub, app.tuner.scope)
+            }
+        }
+        val f = Shared()
+        fun st(id: String) = station.copy(id = id, name = "Station $id")
+        lateinit var phone: Device; lateinit var tablet: Device
+        fun go(d: Device) = runBlocking(kotlinx.coroutines.Dispatchers.Main) { d.sync.syncWith(f); assertEquals(null, d.sync.status.value.problem) }
+        main {
+            phone = Device("sync-a"); tablet = Device("sync-b")
+            phone.store.toggleFavourite(st("a")); phone.store.toggleFavourite(st("b"))
+            phone.store.saveEq("Room", EqSettings(graphic = List(10) { 4.5f })); phone.store.attachEq("a", "Room")
+            tablet.store.toggleFavourite(st("c")); tablet.store.saveEq("Room", EqSettings(graphic = List(10) { -2.3f }))
+            tablet.hub.load("Jazz")
+        }
+        go(phone); go(tablet); go(phone)
+        for (d in listOf(phone, tablet)) {
+            assertEquals(listOf("a", "b", "c"), d.store.favourites.value.map { it.id })
+            assertEquals(4.5f, d.store.savedEqs.value.first { it.name == "Room" }.settings.graphic[0])
+            assertEquals(-2.3f, d.store.savedEqs.value.first { it.name == "Room (2)" }.settings.graphic[0])
+            assertEquals("Room", d.store.stationEq.value["a"])
+        }
+        assertEquals("EQ in use stays its own", "Jazz", tablet.store.eqName.value); assertEquals("Flat", phone.store.eqName.value)
+        // Quiet once settled: no endless rewriting.
+        val n = f.writes; go(tablet); go(phone); go(tablet); assertEquals(n, f.writes)
+        // Changes on both sides at once, one of them a deletion.
+        main { phone.store.toggleFavourite(st("b")); tablet.store.toggleFavourite(st("d")); tablet.store.country.set("DE") }
+        val before = f.text; go(phone)
+        f.text = before; go(tablet) // The tablet saw an old copy and overwrote the phone's.
+        go(phone); go(tablet)
+        for (d in listOf(phone, tablet)) { assertEquals(setOf("a", "c", "d"), d.store.favourites.value.map { it.id }.toSet()); assertEquals("DE", d.store.country.value) }
+        assertEquals(phone.store.favourites.value, tablet.store.favourites.value)
+        // Sync everything also carries the EQ in use.
+        main { phone.store.syncAll.set(true); tablet.store.syncAll.set(true); tablet.hub.load("Rock") }
+        go(tablet); go(phone); assertEquals("Rock", phone.store.eqName.value); assertEquals(tablet.store.eq.value, phone.store.eq.value)
+        // Someone else's file is refused and left alone.
+        val other = Shared("{\"shopping\":1}")
+        runBlocking(kotlinx.coroutines.Dispatchers.Main) { phone.sync.syncWith(other) }
+        assertTrue(phone.sync.status.value.problem!!.contains("isn't a Radio Tuner sync file")); assertEquals(0, other.writes)
+        assertEquals(3, phone.store.favourites.value.size)
+    }
+
     /** Play Protect in Singapore refuses sideloaded apps that declare any of these. */
     @Test fun asksForNothingPlayProtectBlocks() {
         val pm = app.packageManager
@@ -330,6 +384,7 @@ class TunerTest {
         Thread.sleep(2500)
         main { app.tuner.eq.load("Living room") }
         shot("1-tuner")
+        device.wait(Until.findObject(By.desc("Settings")), 5000).click(); device.wait(Until.findObject(By.text("Sync my devices")), 5000); shot("20-sync"); tap("Close")
         tap("Search"); Thread.sleep(6000); shot("2-search")
         device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = "jazz"; Thread.sleep(6000); shot("3-search-jazz") }
         tap("Equalizer"); shot("4-eq-10band")

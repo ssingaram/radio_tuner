@@ -56,6 +56,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (tuner.store.systemEq.value != SystemEqMode.OFF) SystemEqService.sync(this)
         vm.refreshMusic()
+        tuner.syncer.onVisible(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        tuner.syncer.onVisible(false)
     }
 }
 
