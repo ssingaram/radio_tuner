@@ -4,7 +4,7 @@ on:
     inputs:
       android:
         description: Android system image version, such as 37
-        default: "37"
+        default: "37.0"
 jobs:
   install:
     runs-on: ubuntu-latest
@@ -18,14 +18,16 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           S="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$S/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-3[6-9][^ ]*x86_64" | sort -u | tee images.txt
-          IMG=$(grep -E "android-${WANT}(\.[0-9]+)?;google_apis[^;]*;x86_64" images.txt | grep -v tablet | tail -1)
+          IMG="system-images;android-${WANT};google_apis;x86_64"
+          grep -qxF "$IMG" images.txt || IMG=""
           test -n "$IMG" || { echo "::error::no image for $WANT"; exit 1; }
           echo "using $IMG"
           (yes || true) | "$S/sdkmanager" "$IMG" emulator platform-tools > /dev/null
           echo no | "$S/avdmanager" create avd -n t -k "$IMG" -d pixel_tablet
-          "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > emu.txt 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 -no-snapshot > emu.txt 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          for i in $(seq 1 120); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
+          tail -5 emu.txt; adb devices
           sleep 20
           adb shell 'echo "Android $(getprop ro.build.version.release), API $(getprop ro.build.version.sdk), $(wm size), page $(getconf PAGE_SIZE)"'
           gh release download --pattern '*.apk'
