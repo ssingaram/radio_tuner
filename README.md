@@ -2,7 +2,7 @@
 
 Internet radio and music player for Android with a studio-grade equalizer.
 
-- **Search** stations worldwide by name, genre or country, or add one by its stream address
+- **Search** stations worldwide by name, genre or country, with an HD audio filter (lossless, or 256 kbps and above), or add one by its stream address
 - **Sync** between devices through one file in Google Drive (or another cloud app), merged item by item
 - **Logos** for every station: from the directory, else its website, else drawn from its name
 - **Favourites** for stations and for saved equalizer settings; a setting can be attached to a station

@@ -4,6 +4,7 @@ import android.content.Context
 import android.telephony.TelephonyManager
 import com.ssingaram.radiotuner.BuildConfig
 import com.ssingaram.radiotuner.core.Playlists
+import com.ssingaram.radiotuner.core.Quality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -70,7 +71,7 @@ class RadioDirectory(private val context: Context) {
             val url = o.optString("url_resolved").ifBlank { o.optString("url") }
             val name = o.optString("name").trim()
             if (!url.startsWith("http") || name.isEmpty()) null
-            else Station(o.getString("stationuuid"), name, url, o.optString("country"), o.optString("codec"), o.optInt("bitrate"),
+            else Station(o.getString("stationuuid"), name, url, o.optString("country"), o.optString("codec"), Quality.kbps(o.optInt("bitrate")),
                 o.optString("tags"), o.optString("favicon"), o.optInt("hls") == 1, o.optString("homepage").trim())
         }.distinctBy { it.url }
         remember(l)
@@ -79,11 +80,11 @@ class RadioDirectory(private val context: Context) {
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun query(name: String, tag: String, country: String, limit: Int) = parse(get(
+    private fun query(name: String, tag: String, country: String, limit: Int, extra: String = "") = parse(get(
         "stations/search?order=clickcount&reverse=true&hidebroken=true&limit=$limit" +
             (if (name.isNotBlank()) "&name=${enc(name)}" else "") +
             (if (tag.isNotBlank()) "&tag=${enc(tag)}" else "") +
-            (if (country.isNotBlank()) "&countrycode=${enc(country)}" else "")))
+            (if (country.isNotBlank()) "&countrycode=${enc(country)}" else "") + extra))
 
     /** Matches station names first, then stations tagged with the words. Blank text lists the most played. */
     suspend fun search(text: String, tag: String, country: String, limit: Int = 100): List<Station> = withContext(Dispatchers.IO) {
@@ -93,6 +94,20 @@ class RadioDirectory(private val context: Context) {
             val byName = async { query(q, "", country, limit) }
             val byTag = async { runCatching { query("", q.lowercase(), country, 40) }.getOrDefault(emptyList()) }
             (byName.await() + byTag.await()).distinctBy { it.url }
+        }
+    }
+
+    /** The same search, keeping only HD stations: lossless ones first, then the most played. */
+    suspend fun searchHd(text: String, tag: String, country: String, limit: Int = 100): List<Station> = withContext(Dispatchers.IO) {
+        val q = text.trim()
+        coroutineScope {
+            val asks = listOf("&codec=FLAC", "&bitrateMin=${Quality.HD_KBPS}").flatMap { hd ->
+                listOfNotNull(
+                    async { query(q, tag, country, limit, hd) },
+                    if (q.isEmpty() || tag.isNotEmpty()) null else async { runCatching { query("", q.lowercase(), country, 40, hd) }.getOrDefault(emptyList()) },
+                )
+            }
+            asks.flatMap { it.await() }.filter { Quality.isHd(it.codec, it.bitrate) }.distinctBy { it.url }.sortedByDescending { Quality.lossless(it.codec) }
         }
     }
 

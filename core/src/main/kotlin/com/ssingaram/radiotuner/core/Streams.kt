@@ -98,6 +98,20 @@ object Wav {
     }
 }
 
+/** Judges a station by the codec and bit rate its directory entry gives. */
+object Quality {
+    const val HD_KBPS = 256
+
+    /** A few entries give bits per second instead of kilobits. */
+    fun kbps(listed: Int): Int = if (listed >= 8000) listed / 1000 else listed.coerceAtLeast(0)
+
+    fun lossless(codec: String): Boolean = codec.contains("flac", true) || codec.contains("alac", true)
+
+    /** Lossless, or at least [HD_KBPS]. TV channels are left out: their bit rate is mostly picture. */
+    fun isHd(codec: String, kbps: Int): Boolean =
+        !Regex("(?i)h\\.?26\\d|hevc|avc|vp[89]|av1").containsMatchIn(codec) && (lossless(codec) || kbps >= HD_KBPS)
+}
+
 object Playlists {
     fun looksLikePlaylist(url: String, contentType: String?): Boolean {
         val path = url.substringBefore('?').lowercase()

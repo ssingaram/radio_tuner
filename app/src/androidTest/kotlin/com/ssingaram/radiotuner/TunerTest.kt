@@ -390,6 +390,17 @@ class TunerTest {
         device.wait(Until.findObject(By.desc("Settings")), 5000).click(); device.wait(Until.findObject(By.text("Sync my devices")), 5000); shot("20-sync"); tap("Close")
         tap("Search"); Thread.sleep(6000); shot("2-search")
         device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = "jazz"; Thread.sleep(6000); shot("3-search-jazz") }
+        tap("HD audio"); Thread.sleep(6000); shot("21-hd-jazz-sg")
+        device.findObject(By.text("Search all countries"))?.let { it.click(); Thread.sleep(6000) }; shot("22-hd-jazz")
+        device.findObject(By.clazz("android.widget.EditText"))?.let { it.text = ""; Thread.sleep(6000); shot("23-hd-all") }
+        // The live directory must honour the filter; which stations it lists is up to the world.
+        runBlocking { app.tuner.radio.searchHd("", "", "") }.let { l ->
+            assertTrue("finds HD stations", l.size > 20)
+            assertTrue("only HD", l.all { com.ssingaram.radiotuner.core.Quality.isHd(it.codec, it.bitrate) })
+            assertTrue("some are lossless", l.any { com.ssingaram.radiotuner.core.Quality.lossless(it.codec) })
+            device.findObject(By.text(l.first().name))?.let { it.click(); Thread.sleep(12000); tap("Tuner"); shot("24-hd-playing"); tap("Search") }
+        }
+        tap("HD audio"); main { app.tuner.store.country.set("SG") }
         tap("Equalizer"); shot("4-eq-10band")
         tap("Speaker or car"); device.wait(Until.findObject(By.text("Brand or model")), 5000)
         device.findObject(By.clazz("android.widget.EditText")).text = "sony xm4"; shot("11-headphones")

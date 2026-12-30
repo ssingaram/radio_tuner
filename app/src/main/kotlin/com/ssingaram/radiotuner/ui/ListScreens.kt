@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ssingaram.radiotuner.core.BuiltInPresets
+import com.ssingaram.radiotuner.core.Quality
 import com.ssingaram.radiotuner.data.SavedEq
 import com.ssingaram.radiotuner.data.Station
 import com.ssingaram.radiotuner.data.Track
@@ -52,11 +53,15 @@ fun StationsScreen(vm: TunerViewModel, now: Now) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
             FilterChip(f.country.isNotEmpty(), { pickCountry = true }, { Text(f.countryName.ifBlank { f.country.ifBlank { "All countries" } }) }, trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) })
+            FilterChip(f.hd, { vm.setHd(!f.hd) }, { Text("HD audio") })
             GENRES.forEach { g -> FilterChip(f.tag == g, { vm.setTag(g) }, { Text(g.replaceFirstChar(Char::uppercase)) }) }
         }
+        if (f.hd) Text("Lossless, or ${Quality.HD_KBPS} kbps and above", Modifier.padding(horizontal = 16.dp), color = Deck.muted, style = MaterialTheme.typography.bodySmall)
         if (f.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
         when {
             f.error -> Notice("The station list didn't load", "Check your connection and try again. Your favourites still work.", "Try again", vm::retry)
+            f.results.isEmpty() && !f.loading && f.hd -> Notice("No HD stations found", if (f.country.isNotEmpty()) "Search every country, or turn off HD audio to see the rest." else "Try another word, or turn off HD audio to see the rest.",
+                if (f.country.isNotEmpty()) "Search all countries" else "Turn off HD audio") { if (f.country.isNotEmpty()) vm.setCountry(null) else vm.setHd(false) }
             f.results.isEmpty() && !f.loading -> Notice("No stations found", if (f.country.isNotEmpty()) "Try another word, or search every country." else "Try a shorter name or a different genre.",
                 if (f.country.isNotEmpty()) "Search all countries" else null) { vm.setCountry(null) }
             else -> LazyColumn(Modifier.fillMaxSize(), remember(f.results) { LazyListState() }, contentPadding = PaddingValues(8.dp)) {

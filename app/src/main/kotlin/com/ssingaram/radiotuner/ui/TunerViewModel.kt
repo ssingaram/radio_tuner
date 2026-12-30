@@ -40,7 +40,7 @@ data class Now(
 )
 
 data class Finder(
-    val text: String = "", val tag: String = "", val country: String = "", val countryName: String = "",
+    val text: String = "", val tag: String = "", val country: String = "", val countryName: String = "", val hd: Boolean = false,
     val loading: Boolean = true, val error: Boolean = false, val results: List<Station> = emptyList(),
 )
 
@@ -58,7 +58,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     private var controller: MediaController? = null
     private val _now = MutableStateFlow(Now())
     val now = _now.asStateFlow()
-    private val _finder = MutableStateFlow(Finder(country = store.country.value.ifBlank { t.radio.homeCountry() }))
+    private val _finder = MutableStateFlow(Finder(country = store.country.value.ifBlank { t.radio.homeCountry() }, hd = store.hdOnly.value))
     val finder = _finder.asStateFlow()
     private val _countries = MutableStateFlow<List<Country>>(emptyList())
     val countries = _countries.asStateFlow()
@@ -163,6 +163,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
         _finder.update { it.copy(country = c?.code ?: "", countryName = c?.name ?: "") }
         store.country.set(c?.code ?: ""); search(0)
     }
+    fun setHd(on: Boolean) { _finder.update { it.copy(hd = on) }; store.hdOnly.set(on); search(0) }
     fun retry() { search(0); loadCountries() }
 
     private fun search(wait: Long) {
@@ -172,7 +173,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
             val f = _finder.value
             _finder.update { it.copy(loading = true, error = false) }
             try {
-                val r = t.radio.search(f.text, f.tag, f.country)
+                val r = if (f.hd) t.radio.searchHd(f.text, f.tag, f.country) else t.radio.search(f.text, f.tag, f.country)
                 _finder.update { it.copy(loading = false, results = r) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 _finder.update { it.copy(loading = false, error = true, results = emptyList()) }

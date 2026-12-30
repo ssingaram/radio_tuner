@@ -59,6 +59,8 @@ class Store(context: Context, name: String = "tuner") {
     val recordFormat = Saved(p, "recordFormat", RecordFormat.ORIGINAL, { RecordFormat.valueOf(it) }, { it.name })
     val systemEq = Saved(p, "systemEq", SystemEqMode.OFF, { SystemEqMode.valueOf(it) }, { it.name })
     val country = Saved(p, "country", "", { it }, { it })
+    /** Show only HD stations in search. */
+    val hdOnly = Saved(p, "hdOnly", false, { it.toBoolean() }, { it.toString() })
     /** Headphone model picked by hand for each connected device; the blank name stands for the phone or a plain wire. */
     val tunePicks = Saved(p, "tunePicks", emptyMap<String, String>(),
         { s -> JSONObject(s).let { o -> o.keys().asSequence().associateWith { k -> o.getString(k) } } }, { m -> JSONObject(m).toString() })
