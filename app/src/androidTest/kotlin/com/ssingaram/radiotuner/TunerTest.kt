@@ -397,7 +397,7 @@ class TunerTest {
         runBlocking { app.tuner.radio.searchHd("", "", "") }.let { l ->
             assertTrue("finds HD stations", l.size > 20)
             assertTrue("only HD", l.all { com.ssingaram.radiotuner.core.Quality.isHd(it.codec, it.bitrate) })
-            assertTrue("some are lossless", l.any { com.ssingaram.radiotuner.core.Quality.lossless(it.codec) })
+            assertTrue("some are lossless", l.any { com.ssingaram.radiotuner.core.Quality.lossless(it.codec, it.bitrate) })
             device.findObject(By.text(l.first().name))?.let { it.click(); Thread.sleep(12000); tap("Tuner"); shot("24-hd-playing"); tap("Search") }
         }
         tap("HD audio"); main { app.tuner.store.country.set("SG") }

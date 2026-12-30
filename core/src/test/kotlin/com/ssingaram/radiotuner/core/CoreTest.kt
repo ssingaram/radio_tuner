@@ -239,6 +239,7 @@ class CoreTest {
         assertEquals("AC DC live", safeFileName("AC/DC: live."))
         assertTrue(Quality.isHd("FLAC", 0) && Quality.isHd("MP3", 320) && Quality.isHd("AAC", 256))
         assertTrue(!Quality.isHd("MP3", 128) && !Quality.isHd("UNKNOWN", 0) && !Quality.isHd("AAC,H.264", 2500))
+        assertTrue(Quality.lossless("OGG", 1441) && !Quality.lossless("OGG", 320) && !Quality.lossless("MP3", 1411))
         assertEquals(128, Quality.kbps(128000)); assertEquals(1411, Quality.kbps(1411)); assertEquals(0, Quality.kbps(-1))
         val o = ByteArray(6); Wav.encode24(floatArrayOf(1f, -1f), 2, o)
         assertContentEquals(byteArrayOf(-1, -1, 127, 0, 0, -128), o)

@@ -107,7 +107,7 @@ class RadioDirectory(private val context: Context) {
                     if (q.isEmpty() || tag.isNotEmpty()) null else async { runCatching { query("", q.lowercase(), country, 40, hd) }.getOrDefault(emptyList()) },
                 )
             }
-            asks.flatMap { it.await() }.filter { Quality.isHd(it.codec, it.bitrate) }.distinctBy { it.url }.sortedByDescending { Quality.lossless(it.codec) }
+            asks.flatMap { it.await() }.filter { Quality.isHd(it.codec, it.bitrate) }.distinctBy { it.url }.sortedByDescending { Quality.lossless(it.codec, it.bitrate) }
         }
     }
 

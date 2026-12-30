@@ -105,11 +105,13 @@ object Quality {
     /** A few entries give bits per second instead of kilobits. */
     fun kbps(listed: Int): Int = if (listed >= 8000) listed / 1000 else listed.coerceAtLeast(0)
 
-    fun lossless(codec: String): Boolean = codec.contains("flac", true) || codec.contains("alac", true)
+    /** FLAC is often listed by its wrapper, Ogg; no lossy Ogg stream runs at 600 kbps. */
+    fun lossless(codec: String, kbps: Int): Boolean =
+        codec.contains("flac", true) || codec.contains("alac", true) || (codec.contains("ogg", true) && kbps >= 600)
 
     /** Lossless, or at least [HD_KBPS]. TV channels are left out: their bit rate is mostly picture. */
     fun isHd(codec: String, kbps: Int): Boolean =
-        !Regex("(?i)h\\.?26\\d|hevc|avc|vp[89]|av1").containsMatchIn(codec) && (lossless(codec) || kbps >= HD_KBPS)
+        !Regex("(?i)h\\.?26\\d|hevc|avc|vp[89]|av1").containsMatchIn(codec) && (lossless(codec, kbps) || kbps >= HD_KBPS)
 }
 
 object Playlists {
