@@ -40,7 +40,8 @@ jobs:
             gh release download --pattern '*.apk'
           fi
           sha256sum RadioTuner-*.apk
-          adb install RadioTuner-*.apk
+          # A signed file must install over the previous signed one, so people keep their favourites.
+          if [ -f previous.apk ]; then adb install previous.apk && adb install -r RadioTuner-*.apk && echo "UPDATED IN PLACE"; else adb install RadioTuner-*.apk; fi
           adb logcat -c
           adb shell am start -W -n com.ssingaram.radiotuner/.ui.MainActivity
           sleep 20
