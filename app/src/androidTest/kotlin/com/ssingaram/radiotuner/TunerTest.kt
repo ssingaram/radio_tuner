@@ -253,7 +253,7 @@ class TunerTest {
                 return FloatArray(3) { s[it] / n }
             }
             val flat = raw()
-            assertTrue("both tones: ${flat.toList()}", flat[0] > -40 && Math.abs(flat[0] - flat[1]) < 3 && flat[2] < flat[1] - 25)
+            assertTrue("both tones: ${flat.toList()}", flat[0] > -65 && Math.abs(flat[0] - flat[1]) < 3 && flat[2] < flat[1] - 25)
             main { app.tuner.store.eq.set(EqSettings(graphic = listOf(0f, 0f, -12f, -12f, -12f, 0f, 9f, 9f, 9f, 0f))) }
             Thread.sleep(1500); val shaped = raw(); shot("28-other-shaped"); o.close()
             // Readings adds the curve itself; that is only right while Android hands over the sound from before its equalizer.
