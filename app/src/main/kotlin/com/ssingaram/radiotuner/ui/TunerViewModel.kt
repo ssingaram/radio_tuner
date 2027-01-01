@@ -13,6 +13,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ssingaram.radiotuner.core.AutoTune
 import com.ssingaram.radiotuner.core.Headphone
+import com.ssingaram.radiotuner.audio.OtherSound
 import com.ssingaram.radiotuner.data.Country
 import com.ssingaram.radiotuner.data.SavedEq
 import com.ssingaram.radiotuner.data.Station
@@ -52,6 +53,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     val music = t.music
     val inCar = t.car.connected
     val syncer = t.syncer
+    val otherSound = OtherSound(app)
     fun syncNow() { viewModelScope.launch { syncer.syncNow() } }
     val tidal = PlayerRemote(app, PlayerRemote.remoteApp)
 

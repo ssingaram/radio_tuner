@@ -232,6 +232,38 @@ class TunerTest {
         until("stops") { SystemEqService.status.value.isBlank() }
     }
 
+    /** A separate app plays 200 Hz and 2 kHz equally loud; the spectrum must show both, and the equalizer's effect on them. */
+    @Test fun spectrumShowsOtherApps() {
+        main { browser.stop(); app.tuner.store.systemEq.set(SystemEqMode.ALL_SOUND); SystemEqService.sync(app) }
+        tap("Equalizer"); Thread.sleep(500); shot("25-other-ask")
+        if (device.findObject(By.text("Allow")) != null) { tap("Allow"); Thread.sleep(1500); shot("26-other-permission")
+            device.wait(Until.findObject(By.textContains("hile using the app")), 8000)?.click() }
+        assertNotNull("waits for sound", device.wait(Until.findObject(By.textStartsWith("Play something")), 8000))
+        device.executeShellCommand("am start-foreground-service -n com.ssingaram.radiotuner.test/com.ssingaram.radiotuner.OtherApp")
+        try {
+            assertNotNull("sees the other app", device.wait(Until.findObject(By.textStartsWith("Showing sound")), 15_000))
+            shot("27-other-flat")
+            val o = com.ssingaram.radiotuner.audio.OtherSound(app)
+            val a = SpectrumAnalyzer(window = 1024); val w = FloatArray(1024); val f = FloatArray(a.bands)
+            fun at(hz: Double) = (Math.log10(hz / 20) / 3 * a.bands).toInt().let { maxOf(f[it - 1], f[it], f[it + 1]) }
+            fun raw(): FloatArray {
+                val end = SystemClock.elapsedRealtime() + 8000; var n = 0; val s = FloatArray(3)
+                while (n < 20) { assertTrue("captures sound", SystemClock.elapsedRealtime() < end)
+                    if (o.read(w)) { a.compute(w, w, o.sampleRate, f); s[0] += at(200.0); s[1] += at(2000.0); s[2] += at(8000.0); n++ }; Thread.sleep(40) }
+                return FloatArray(3) { s[it] / n }
+            }
+            val flat = raw()
+            assertTrue("both tones: ${flat.toList()}", flat[0] > -40 && Math.abs(flat[0] - flat[1]) < 3 && flat[2] < flat[1] - 25)
+            main { app.tuner.store.eq.set(EqSettings(graphic = listOf(0f, 0f, -12f, -12f, -12f, 0f, 9f, 9f, 9f, 0f))) }
+            Thread.sleep(1500); val shaped = raw(); shot("28-other-shaped"); o.close()
+            // Readings adds the curve itself; that is only right while Android hands over the sound from before its equalizer.
+            assertTrue("sound is from before the equalizer: ${flat.toList()} then ${shaped.toList()}", Math.abs((shaped[1] - shaped[0]) - (flat[1] - flat[0])) < 3)
+        } finally {
+            device.executeShellCommand("am stop-service -n com.ssingaram.radiotuner.test/com.ssingaram.radiotuner.OtherApp")
+            main { app.tuner.store.systemEq.set(SystemEqMode.OFF); SystemEqService.sync(app) }
+        }
+    }
+
     /** Reads a logo the way Android Auto does and returns its colour at the centre edge. */
     private fun logo(s: Station): android.graphics.Bitmap {
         main { app.tuner.radio.remember(listOf(s)) }

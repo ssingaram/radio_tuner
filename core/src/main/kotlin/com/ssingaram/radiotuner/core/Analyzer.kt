@@ -36,11 +36,14 @@ class ScopeBuffer(sizePow2: Int = 17) {
     }
 }
 
-/** Hann-windowed FFT folded into logarithmic display bands, in dBFS. */
-class SpectrumAnalyzer(val size: Int = 4096, val bands: Int = 60) {
+/**
+ * Hann-windowed FFT folded into logarithmic display bands, in dBFS. When only [window] samples are
+ * available the rest is padded with silence, which keeps the bass end smooth.
+ */
+class SpectrumAnalyzer(val size: Int = 4096, val bands: Int = 60, val window: Int = size) {
     private val re = DoubleArray(size)
     private val im = DoubleArray(size)
-    private val win = DoubleArray(size) { 0.5 - 0.5 * cos(2 * PI * it / size) }
+    private val win = DoubleArray(window) { 0.5 - 0.5 * cos(2 * PI * it / window) }
     private val cosT = DoubleArray(size / 2) { cos(2 * PI * it / size) }
     private val sinT = DoubleArray(size / 2) { sin(2 * PI * it / size) }
     private val bits = Integer.numberOfTrailingZeros(size)
@@ -48,7 +51,7 @@ class SpectrumAnalyzer(val size: Int = 4096, val bands: Int = 60) {
     fun compute(l: FloatArray, r: FloatArray, fs: Int, out: FloatArray) {
         for (i in 0 until size) {
             val j = Integer.reverse(i) ushr (32 - bits)
-            re[j] = (l[i] + r[i]) * 0.5 * win[i]
+            re[j] = if (i < window) (l[i] + r[i]) * 0.5 * win[i] else 0.0
             im[j] = 0.0
         }
         var len = 2
@@ -81,7 +84,7 @@ class SpectrumAnalyzer(val size: Int = 4096, val bands: Int = 60) {
             } else {
                 for (k in ceil(i0).toInt()..min(floor(i1).toInt(), size / 2)) p = max(p, mag2(k))
             }
-            out[b] = (10 * log10(p * 16.0 / size / size + 1e-12)).toFloat()
+            out[b] = (10 * log10(p * 16.0 / window / window + 1e-12)).toFloat()
         }
     }
 

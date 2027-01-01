@@ -214,6 +214,15 @@ class CoreTest {
         assertEquals(0f, out[b], 1.6f)
     }
 
+    @Test fun shortSpectrumFindsATone() {
+        val a = SpectrumAnalyzer(window = 1024); val x = sine(1000.0, 48000, 1024, 0.5, 1); val out = FloatArray(a.bands)
+        a.compute(x, x, 48000, out)
+        val b = out.indices.maxByOrNull { out[it] }!!
+        assertTrue(1000.0 in 20 * 1000.0.pow((b - 0.5) / a.bands)..20 * 1000.0.pow((b + 1.5) / a.bands))
+        assertEquals(-6f, out[b], 1f)
+        assertTrue(out.last() < -60)
+    }
+
     @Test fun scopeReadsDelayedAudio() {
         val s = ScopeBuffer(10); s.write(FloatArray(3000) { it.toFloat() }, 3000, 1)
         val l = FloatArray(4); val r = FloatArray(4); s.read(l, r, 100)

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <application>
+        <!-- Runs as its own app, with its own user ID, to stand in for another music player. -->
+        <service android:name="com.ssingaram.radiotuner.OtherApp" android:exported="true" android:foregroundServiceType="mediaPlayback" android:process=":other" />
+    </application>
+</manifest>

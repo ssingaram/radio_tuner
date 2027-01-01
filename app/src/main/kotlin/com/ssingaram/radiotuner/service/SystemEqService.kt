@@ -36,6 +36,8 @@ class SystemEqService : LifecycleService() {
         private const val NOTE = 42
         /** Plain-language state for the EQ screen; blank when off. */
         val status = MutableStateFlow("")
+        /** Playback sessions other apps have announced. */
+        val sessions = MutableStateFlow<Set<Int>>(emptySet())
 
         fun sync(context: Context) {
             val on = context.tuner.store.systemEq.value != SystemEqMode.OFF
@@ -47,7 +49,7 @@ class SystemEqService : LifecycleService() {
     private val effects = HashMap<Int, DynamicsProcessing>()
     private val apps = HashMap<Int, String>()
 
-    private val sessions = object : BroadcastReceiver() {
+    private val announcements = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val id = i.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
             val pkg = i.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME).orEmpty()
@@ -56,6 +58,7 @@ class SystemEqService : LifecycleService() {
                 apps[id] = pkg
                 if (tuner.store.systemEq.value == SystemEqMode.PER_APP) attach(id)
             } else { apps.remove(id); effects.remove(id)?.release() }
+            sessions.value = apps.keys.toSet()
             report()
         }
     }
@@ -69,7 +72,7 @@ class SystemEqService : LifecycleService() {
             .setContentText("Tap to adjust").setContentIntent(open).setOngoing(true).build()
         ServiceCompat.startForeground(this, NOTE, n,
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
-        ContextCompat.registerReceiver(this, sessions, IntentFilter().apply {
+        ContextCompat.registerReceiver(this, announcements, IntentFilter().apply {
             addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
         }, ContextCompat.RECEIVER_EXPORTED)
@@ -136,7 +139,8 @@ class SystemEqService : LifecycleService() {
     private fun releaseAll() { effects.values.forEach { runCatching { it.release() } }; effects.clear(); failed = false }
 
     override fun onDestroy() {
-        unregisterReceiver(sessions)
+        unregisterReceiver(announcements)
+        sessions.value = emptySet()
         releaseAll()
         status.value = ""
         super.onDestroy()

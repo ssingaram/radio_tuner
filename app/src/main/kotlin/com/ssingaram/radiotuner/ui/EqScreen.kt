@@ -1,5 +1,11 @@
 package com.ssingaram.radiotuner.ui
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +48,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ssingaram.radiotuner.audio.OtherSound
 import com.ssingaram.radiotuner.core.BuiltInPresets
 import com.ssingaram.radiotuner.core.EqDesign
 import com.ssingaram.radiotuner.core.EqSettings
@@ -81,7 +89,12 @@ fun EqScreen(vm: TunerViewModel, now: Now, wide: Boolean) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         PresetBar(vm, eq)
-        CurveEditor(vm, eq, now, parametric, sel, if (wide) 300 else 220) { selected = it }
+        val mode by vm.store.systemEq.flow.collectAsStateWithLifecycle()
+        val others = mode != SystemEqMode.OFF && !now.playing
+        var mayListen by remember { mutableStateOf(vm.otherSound.allowed) }
+        LifecycleResumeEffect(Unit) { mayListen = vm.otherSound.allowed; onPauseOrDispose { } }
+        CurveEditor(vm, eq, now, vm.otherSound.takeIf { others && mayListen }, parametric, sel, if (wide) 300 else 220) { selected = it }
+        if (others) OtherAppsSpectrum(vm, mayListen) { mayListen = vm.otherSound.allowed }
         Segments(listOf(false to "10-band", true to "Parametric"), parametric, { parametric = it })
         AutoTuneCard(vm, parametric)
         if (!parametric) {
@@ -133,9 +146,9 @@ private fun PresetBar(vm: TunerViewModel, eq: EqSettings) {
 }
 
 @Composable
-private fun CurveEditor(vm: TunerViewModel, eq: EqSettings, now: Now, parametric: Boolean, sel: Int, heightDp: Int, onSelect: (Int) -> Unit) {
+private fun CurveEditor(vm: TunerViewModel, eq: EqSettings, now: Now, other: OtherSound?, parametric: Boolean, sel: Int, heightDp: Int, onSelect: (Int) -> Unit) {
     val curve = rememberCurve(eq)
-    val r = rememberReadings(vm.eq, now.playing)
+    val r = rememberReadings(vm.eq, now.playing, other, eq)
     val m = rememberTextMeasurer()
     val live by rememberUpdatedState(eq)
     val pick by rememberUpdatedState(onSelect)
@@ -177,6 +190,30 @@ private fun CurveEditor(vm: TunerViewModel, eq: EqSettings, now: Now, parametric
             drawText(t, topLeft = c - Offset(t.size.width / 2f, t.size.height / 2f))
         }
     }
+}
+
+/** Under the curve while other apps are equalized: asks for the permission the spectrum needs, or says why it is empty. */
+@Composable
+private fun OtherAppsSpectrum(vm: TunerViewModel, allowed: Boolean, onAnswer: () -> Unit) {
+    val context = LocalContext.current
+    val state by vm.otherSound.state.collectAsStateWithLifecycle()
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> refused = !ok; onAnswer() }
+    if (!allowed) Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Deck.panel).padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("See the spectrum of other apps", style = MaterialTheme.typography.titleSmall)
+            Text(if (refused) "Android needs the Microphone permission for this. Turn it on under Permissions." else "Android asks for the microphone permission. Radio Tuner only reads the phone's own sound and keeps none of it.",
+                style = MaterialTheme.typography.bodySmall, color = Deck.muted)
+        }
+        TextButton({
+            if (refused) context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+            else ask.launch(Manifest.permission.RECORD_AUDIO)
+        }) { Text(if (refused) "Settings" else "Allow") }
+    } else Text(when (state) {
+        OtherSound.State.LIVE -> "Showing sound from other apps"
+        OtherSound.State.WAITING -> "Play something in another app to see its spectrum here."
+        OtherSound.State.NOT_SHARED -> "Something is playing, but this phone doesn't share its sound, so there is no spectrum."
+    }, style = MaterialTheme.typography.bodySmall, color = if (state == OtherSound.State.LIVE) Deck.trace else Deck.muted)
 }
 
 @Composable

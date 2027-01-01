@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +29,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ssingaram.radiotuner.audio.EqHub
+import com.ssingaram.radiotuner.audio.OtherSound
+import com.ssingaram.radiotuner.core.EqDesign
+import com.ssingaram.radiotuner.core.EqSettings
 import com.ssingaram.radiotuner.core.SpectrumAnalyzer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,16 +49,34 @@ class Readings {
     private val fresh = FloatArray(analyzer.bands)
     private val l = FloatArray(analyzer.size)
     private val r = FloatArray(analyzer.size)
+    private val shortAnalyzer = SpectrumAnalyzer(window = OtherSound.WINDOW)
+    private val wave = FloatArray(OtherSound.WINDOW)
+    private val eqDb = FloatArray(analyzer.bands)
+    private var eqOf: EqSettings? = null
     val level = FloatArray(2) { FLOOR }
     val hold = FloatArray(2) { FLOOR }
     var tick by mutableIntStateOf(0)
 
-    fun step(hub: EqHub, playing: Boolean): Boolean {
+    /** Android hands over other apps' sound before its equalizer, so the equalizer's effect is added here. */
+    private fun readOther(o: OtherSound, eq: EqSettings): Boolean {
+        if (!o.read(wave)) return false
+        if (eq != eqOf) {
+            val d = EqDesign.of(eq, 48000.0)
+            for (i in eqDb.indices) eqDb[i] = d.curveDb(20.0 * 1000.0.pow((i + 0.5) / eqDb.size)).toFloat()
+            eqOf = eq
+        }
+        shortAnalyzer.compute(wave, wave, o.sampleRate, fresh)
+        val lift = o.liftDb
+        for (i in fresh.indices) fresh[i] += lift + eqDb[i]
+        return true
+    }
+
+    fun step(hub: EqHub, playing: Boolean, other: OtherSound? = null, eq: EqSettings? = null): Boolean {
         val fs = hub.scope.sampleRate
         if (playing) {
             hub.scope.read(l, r, hub.aheadUs * fs / 1_000_000)
             analyzer.compute(l, r, fs, fresh)
-        } else fresh.fill(FLOOR)
+        } else if (other == null || eq == null || !readOther(other, eq)) fresh.fill(FLOOR)
         var moving = false
         for (i in bars.indices) {
             val v = fresh[i].coerceIn(FLOOR, 0f)
@@ -78,17 +100,20 @@ class Readings {
 }
 
 @Composable
-fun rememberReadings(hub: EqHub, playing: Boolean): Readings {
+fun rememberReadings(hub: EqHub, playing: Boolean, other: OtherSound? = null, eq: EqSettings? = null): Readings {
     val r = remember { Readings() }
+    val setting by rememberUpdatedState(eq)
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(playing, owner) {
+    LaunchedEffect(playing, owner, other) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                val moving = withContext(Dispatchers.Default) { r.step(hub, playing) }
-                r.tick++
-                if (!playing && !moving) break
-                delay(33)
-            }
+            try {
+                while (isActive) {
+                    val moving = withContext(Dispatchers.Default) { r.step(hub, playing, other, setting) }
+                    r.tick++
+                    if (!playing && !moving && other == null) break
+                    delay(if (moving || playing) 33 else 120)
+                }
+            } finally { other?.close() }
         }
     }
     return r
