@@ -97,6 +97,7 @@ fun EqScreen(vm: TunerViewModel, now: Now, wide: Boolean) {
         if (others) OtherAppsSpectrum(vm, mayListen) { mayListen = vm.otherSound.allowed }
         Segments(listOf(false to "10-band", true to "Parametric"), parametric, { parametric = it })
         AutoTuneCard(vm, parametric)
+        MicTuneCard(vm, parametric)
         if (!parametric) {
             SwitchLine("10-band section", eq.graphicOn, { on -> vm.eq.edit { it.copy(graphicOn = on) } })
             Faders(eq.graphic, eq.enabled && eq.graphicOn) { i, g -> vm.eq.edit { s -> s.copy(graphicOn = true, graphic = s.graphic.toMutableList().also { it[i] = g }) } }

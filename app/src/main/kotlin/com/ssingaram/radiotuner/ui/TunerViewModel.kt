@@ -13,7 +13,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.ssingaram.radiotuner.core.AutoTune
 import com.ssingaram.radiotuner.core.Headphone
+import com.ssingaram.radiotuner.core.RoomTune
 import com.ssingaram.radiotuner.audio.OtherSound
+import com.ssingaram.radiotuner.audio.RoomMic
 import com.ssingaram.radiotuner.data.Country
 import com.ssingaram.radiotuner.data.SavedEq
 import com.ssingaram.radiotuner.data.Station
@@ -54,6 +56,7 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
     val inCar = t.car.connected
     val syncer = t.syncer
     val otherSound = OtherSound(app)
+    val mic = MicTuner(viewModelScope, RoomMic(app))
     fun syncNow() { viewModelScope.launch { syncer.syncNow() } }
     val tidal = PlayerRemote(app, PlayerRemote.remoteApp)
 
@@ -151,6 +154,24 @@ class TunerViewModel(app: Application) : AndroidViewModel(app) {
         beforeTune.value = SavedEq(store.eqName.value, store.eq.value)
         store.eq.set(AutoTune.apply(store.eq.value, h, parametric, wide))
         store.eqName.set((if (wide) "Harman wide" else "Harman") + if (h === AutoTune.general) "" else ", ${h.name}")
+    }
+
+    private var resumeAfterTune = false
+
+    fun openMicTune() {
+        resumeAfterTune = now.value.playing
+        controller?.pause()
+        mic.open(if (inCar.value) RoomTune.Place.CAR else RoomTune.Place.ROOM)
+    }
+
+    fun closeMicTune() { mic.stop(); if (resumeAfterTune) controller?.play(); resumeAfterTune = false }
+
+    fun useMicTune(parametric: Boolean) {
+        val s = mic.tuned(store.eq.value, parametric) ?: return
+        beforeTune.value = SavedEq(store.eqName.value, store.eq.value)
+        store.eq.set(s)
+        store.eqName.set("${mic.state.value.place.label}, by microphone")
+        messages.value = "Tuned. Tap Save to keep it in Favourites."
     }
 
     fun undoTune() { beforeTune.value?.let { store.eq.set(it.settings); store.eqName.set(it.name) }; beforeTune.value = null }

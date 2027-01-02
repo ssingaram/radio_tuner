@@ -264,6 +264,49 @@ class TunerTest {
         }
     }
 
+    /** The guided measurement with a made-up room in place of the air, then the real microphone and speaker path. */
+    @Test fun tunesWithTheMicrophone() {
+        ins.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO)
+        main { browser.stop() }
+        val act = main { androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).first() } as androidx.activity.ComponentActivity
+        val vm = main { androidx.lifecycle.ViewModelProvider(act)[com.ssingaram.radiotuner.ui.TunerViewModel::class.java] }
+        val real = vm.mic.record
+        vm.mic.record = { x, progress ->
+            val fs = com.ssingaram.radiotuner.core.RoomTune.FS; val rnd = java.util.Random(1)
+            val e = com.ssingaram.radiotuner.core.EqEngine(2, fs)
+            e.submit(com.ssingaram.radiotuner.core.EqDesign.of(EqSettings(graphicOn = false, parametricOn = true, keepVolume = false, bands = listOf(
+                com.ssingaram.radiotuner.core.ParamBand(freq = 125f, gainDb = 9f, q = 1.4f), com.ssingaram.radiotuner.core.ParamBand(freq = 900f, gainDb = -5f, q = 1f), com.ssingaram.radiotuner.core.ParamBand(freq = 3000f, gainDb = 5f, q = 1.4f))), fs.toDouble()))
+            val o = x.copyOf(); val t = FloatArray(2000)
+            for (b in 0 until o.size / 2000) { o.copyInto(t, 0, b * 2000, (b + 1) * 2000); e.process(t, 1000); t.copyInto(o, b * 2000) }
+            val r = FloatArray(com.ssingaram.radiotuner.core.RoomTune.recordFrames) { (0.001 * rnd.nextGaussian()).toFloat() }
+            for (i in 0 until o.size / 2) r[i + fs * 3 / 2] += 0.4f * (o[i * 2] + o[i * 2 + 1])
+            progress(0.6f); kotlinx.coroutines.delay(1500); r
+        }
+        tap("Equalizer"); Thread.sleep(500)
+        device.swipe(540, 1700, 540, 900, 30); Thread.sleep(800); shot("29-mic-card")
+        tap("Measure my speakers"); Thread.sleep(500); shot("30-mic-room"); tap("Car"); Thread.sleep(300); shot("31-mic-car"); tap("Room"); tap("Start")
+        tap("Play the test sound"); Thread.sleep(700); shot("32-mic-measuring")
+        assertNotNull(device.wait(Until.findObject(By.text("Spot 2 of 4")), 15_000)); shot("33-mic-spot2")
+        for (i in 3..4) { tap("Play the test sound"); assertNotNull(device.wait(Until.findObject(By.text("Spot $i of 4")), 15_000)) }
+        tap("Play the test sound"); assertNotNull(device.wait(Until.findObject(By.text("Use this tuning")), 15_000)); shot("34-mic-result")
+        tap("Use this tuning"); Thread.sleep(800); shot("35-mic-used")
+        val s = app.tuner.store.eq.value
+        assertEquals("Room, by microphone", app.tuner.store.eqName.value)
+        assertTrue("${s.graphic}", s.graphicOn && s.graphic[2] < -3f && s.graphic[5] > 1.5f && s.graphic[2] < s.graphic[3] && s.graphic[0] in -1f..1f)
+
+        // The emulator hears nothing, so this only proves that playing and recording run to the end and say so.
+        vm.mic.record = real
+        main { app.tuner.store.systemEq.set(SystemEqMode.ALL_SOUND); SystemEqService.sync(app); vm.openMicTune(); vm.mic.start(); vm.mic.measure() }
+        Thread.sleep(3000); assertTrue("equalizer steps aside", SystemEqService.hold.value)
+        val end = SystemClock.elapsedRealtime() + 40_000
+        while (vm.mic.state.value.busy) { assertTrue("measurement ends", SystemClock.elapsedRealtime() < end); Thread.sleep(200) }
+        val m = vm.mic.state.value
+        android.util.Log.i("TunerTest", "real path: ${m.problem} ${m.spots.size}")
+        assertTrue("${m.problem}", m.spots.isEmpty() && (m.problem.orEmpty().startsWith("The microphone heard nothing") || m.problem.orEmpty().startsWith("The test sound was too quiet")))
+        assertTrue("equalizer comes back", !SystemEqService.hold.value)
+        main { app.tuner.store.systemEq.set(SystemEqMode.OFF); SystemEqService.sync(app); vm.closeMicTune() }
+    }
+
     /** Reads a logo the way Android Auto does and returns its colour at the centre edge. */
     private fun logo(s: Station): android.graphics.Bitmap {
         main { app.tuner.radio.remember(listOf(s)) }

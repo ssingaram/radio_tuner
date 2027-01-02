@@ -295,4 +295,49 @@ class CoreTest {
         assertEquals(20000f, b.last().first, 1f)
         assertEquals(10f, b.maxOf { it.second }, 0.5f)
     }
+
+    /** A made-up room: speakers with faults, a slow connection, echoes, a distorting speaker and background noise. */
+    private fun room(faults: EqSettings, lagS: Double, noise: Double, gain: Double, rightGain: Double = 1.0): FloatArray {
+        val fs = RoomTune.FS; val x = RoomTune.signal(); val r = java.util.Random(4)
+        val e = EqEngine(2, fs).apply { submit(EqDesign.of(faults.copy(keepVolume = false), fs.toDouble())) }
+        val o = run(e, x); val out = FloatArray(RoomTune.recordFrames) { (noise * r.nextGaussian()).toFloat() }
+        val at = ((RoomTune.LEAD_S + lagS) * fs).toInt()
+        for (i in 0 until RoomTune.playFrames) for ((c, g) in listOf(0 to gain, 1 to gain * rightGain)) {
+            val v = o[i * 2 + c].let { it + 0.05f * it * it } * g
+            for ((d, k) in listOf(0 to 1.0, 1900 + c * 130 to 0.25, 4700 to -0.12, 9000 to 0.05)) if (at + i + d + c * 40 < out.size) out[at + i + d + c * 40] += (v * k).toFloat()
+        }
+        return out
+    }
+
+    @Test fun roomTuneUndoesTheRoom() {
+        val faults = EqSettings(graphicOn = false, parametricOn = true, bands = listOf(
+            ParamBand(FilterType.PEAK, 120f, 8f, 1.5f), ParamBand(FilterType.PEAK, 700f, -4f, 1.2f), ParamBand(FilterType.PEAK, 2800f, 5f, 1.5f)))
+        for (lag in listOf(0.05, 2.2)) for (place in RoomTune.Place.entries) {
+            val t0 = System.nanoTime()
+            val spot = RoomTune.analyse(room(faults, lag, 0.002, 0.5)); val ms = (System.nanoTime() - t0) / 1_000_000
+            assertNull(spot.problem); assertEquals(2, spot.speakers.size)
+            assertEquals(RoomTune.LEAD_S + lag, spot.speakers[0].arrivalS, 0.012); assertEquals(40.0 / RoomTune.FS, spot.speakers[1].arrivalS - spot.speakers[0].arrivalS, 0.0001)
+            val r = RoomTune.combine(listOf(spot), place, RoomTune.Mic.PHONE)
+            fun error(a: FloatArray) = RoomTune.freqs.indices.filter { RoomTune.freqs[it] in 90.0..6000.0 }.map { (a[it] - r.target[it]).toDouble() }.let { l -> sqrt(l.sumOf { it * it } / l.size) }
+            for (p in listOf(false, true)) {
+                val t1 = System.nanoTime(); val s = RoomTune.apply(EqSettings(), r, p); val fit = (System.nanoTime() - t1) / 1_000_000
+                println("  ${place.label} lag $lag ${if (p) "parametric ${s.bands.size}" else "10-band"}: error %.1f to %.1f dB, $ms + $fit ms".format(error(r.measured), error(RoomTune.expected(r, s))))
+                assertTrue(error(r.measured) > 2.5); assertTrue(error(RoomTune.expected(r, s)) < if (p) 1.3 else 1.9)
+                assertTrue(s.bands.size <= EqSettings.MAX_BANDS && RoomTune.graphic(r).all { it in -10f..6f })
+            }
+            // Nothing is invented where a phone's microphone can't be trusted.
+            assertTrue(r.correction[0] in -0.6f..0.6f && r.correction.last() in -0.6f..0.6f, "${r.correction[0]} ${r.correction.last()}")
+        }
+    }
+
+    @Test fun roomTuneNoticesBadRecordings() {
+        val flat = EqSettings(enabled = false)
+        assertEquals(RoomTune.Problem.SILENT, RoomTune.analyse(FloatArray(RoomTune.recordFrames)).problem)
+        assertEquals(RoomTune.Problem.TOO_QUIET, RoomTune.analyse(room(flat, 0.3, 0.02, 0.0)).problem)
+        assertEquals(RoomTune.Problem.TOO_LOUD, RoomTune.analyse(room(flat, 0.3, 0.001, 6.0).let { a -> FloatArray(a.size) { a[it].coerceIn(-1f, 1f) } }).problem)
+        // One silent speaker, as with a mono or broken channel, still leaves the other to measure.
+        assertEquals(1, RoomTune.analyse(room(flat, 0.3, 0.002, 0.5, 0.0)).speakers.size)
+        // Noise as loud as the test sound is still separated from it.
+        assertNull(RoomTune.analyse(room(flat, 0.3, 0.05, 0.3)).problem)
+    }
 }

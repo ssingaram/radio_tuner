@@ -36,6 +36,8 @@ class SystemEqService : LifecycleService() {
         private const val NOTE = 42
         /** Plain-language state for the EQ screen; blank when off. */
         val status = MutableStateFlow("")
+        /** True while a test sound plays that must reach the speakers unchanged. */
+        val hold = MutableStateFlow(false)
         /** Playback sessions other apps have announced. */
         val sessions = MutableStateFlow<Set<Int>>(emptySet())
 
@@ -77,9 +79,9 @@ class SystemEqService : LifecycleService() {
             addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
         }, ContextCompat.RECEIVER_EXPORTED)
         lifecycleScope.launch {
-            tuner.store.systemEq.flow.collectLatest { m ->
+            combine(tuner.store.systemEq.flow, hold) { m, h -> m to h }.collectLatest { (m, h) ->
                 releaseAll()
-                when (m) {
+                if (!h) when (m) {
                     SystemEqMode.OFF -> stopSelf()
                     SystemEqMode.ALL_SOUND -> attach(0)
                     SystemEqMode.PER_APP -> apps.keys.toList().forEach(::attach)
