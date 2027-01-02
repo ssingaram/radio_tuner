@@ -88,13 +88,15 @@ object RoomTune {
     fun signal(): FloatArray = FloatArray(playFrames * 2).also { o -> for (i in 0 until sweepN) { o[i * 2] = sweep[i]; o[(i + spacing) * 2 + 1] = sweep[i] } }
 
     /** What one speaker sounds like from one spot: power at [freqs], with the noise measured the same way. */
-    class Response(val power: DoubleArray, val noise: DoubleArray, val arrivalS: Double) {
+    class Response(val power: DoubleArray, val noise: DoubleArray, val arrivalS: Double, val sharpnessDb: Double, val compactDb: Double) {
+        /** Difference between the strongest and weakest part of the midrange. Real speakers stay within reason; single notes don't. */
+        val spreadDb = freqs.indices.filter { freqs[it] in 300.0..4000.0 }.map { 10 * log10(max(power[it], 1e-30)) }.let { it.max() - it.min() }
         fun snrDb(i: Int) = 10 * log10(max(power[i], 1e-30) / max(noise[i], 1e-30))
         val clarityDb = freqs.indices.filter { freqs[it] in 200.0..5000.0 }.map(::snrDb).sorted().let { it[it.size / 2] }
     }
 
     enum class Problem { SILENT, TOO_QUIET, TOO_LOUD }
-    class Spot(val speakers: List<Response>, val problem: Problem?)
+    class Spot(val speakers: List<Response>, val problem: Problem?, /** Everything found, also what was not trusted. */ val heard: List<Response> = speakers)
 
     private class Work { val n = Integer.highestOneBit(recordFrames + sweepN - 1) * 2; val fft = Fft(n) }
 
@@ -118,10 +120,26 @@ object RoomTune {
         val all = listOf(0, spacing).map { shift ->
             val c = at + shift; val from = max(0, c - near)
             val p = (from..c + near).maxByOrNull { abs(yr[it]) }!!
-            Response(bands(yr, p), bands(yr, p + (0.6 * FS).toInt()), (p - shift).toDouble() / FS)
+            Response(bands(yr, p), bands(yr, p + (0.6 * FS).toInt()), (p - shift).toDouble() / FS, sharpness(yr, p), compact(yr, p))
         }
-        val good = all.filter { it.clarityDb > 12 }
-        return Spot(good, if (good.isEmpty()) Problem.TOO_QUIET else null)
+        val good = all.filter { it.clarityDb > 12 && it.sharpnessDb > 35 && it.compactDb > -22 && it.spreadDb < 45 }
+        return Spot(good, if (good.isEmpty()) Problem.TOO_QUIET else null, all)
+    }
+
+    /**
+     * How far the arrival at [p] stands out from the time around it. The test tone collapses into a sharp
+     * click here; speech, beeps and music in the recording stay smeared out, however loud they are.
+     */
+    private fun sharpness(h: DoubleArray, p: Int): Double {
+        var e = 0.0; var n = 0
+        for ((a, b) in listOf(-0.35 to -0.05, 0.5 to 0.9)) for (i in p + (a * FS).toInt() until p + (b * FS).toInt()) if (i in h.indices) { e += h[i] * h[i]; n++ }
+        return 10 * log10(max(h[p] * h[p], 1e-30) / max(e / max(n, 1), 1e-30))
+    }
+
+    /** Share of the sound's energy that is in its first instant. */
+    private fun compact(h: DoubleArray, p: Int): Double {
+        var e = 0.0; for (i in p - FS / 200 until p + FS * 3 / 10) if (i in h.indices) e += h[i] * h[i]
+        return 10 * log10(max(h[p] * h[p], 1e-30) / max(e, 1e-30))
     }
 
     /** Power in third-octave bands of the 0.3 s that follow sample [p] of the impulse response. */

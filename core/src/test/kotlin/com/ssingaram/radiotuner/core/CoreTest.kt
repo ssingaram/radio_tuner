@@ -330,6 +330,19 @@ class CoreTest {
         }
     }
 
+    /** Adds a dense, decaying echo that carries [ratio] times the direct sound's energy. */
+    private fun echoey(x: FloatArray, seconds: Double, ratio: Double): FloatArray {
+        val n = Integer.highestOneBit(x.size) * 4; val f = Fft(n); val r = java.util.Random(8); val len = (seconds * 48000).toInt()
+        val ir = DoubleArray(n); for (i in 1 until len) ir[i + 200] = r.nextGaussian() * exp(-6.9 * i / len)
+        val k = sqrt(ratio / ir.sumOf { it * it }); for (i in ir.indices) ir[i] *= k; ir[0] = 1.0
+        val im = DoubleArray(n); val a = DoubleArray(n) { if (it < x.size) x[it].toDouble() else 0.0 }; val b = DoubleArray(n)
+        f.forward(ir, im); f.forward(a, b)
+        for (i in 0 until n) { val re = a[i] * ir[i] - b[i] * im[i]; b[i] = a[i] * im[i] + b[i] * ir[i]; a[i] = re }
+        f.inverse(a, b); return FloatArray(x.size) { a[it].toFloat() }
+    }
+
+    private fun tell(what: String, s: RoomTune.Spot) = println("  %-22s %s ".format(what, s.problem ?: "fine") + s.heard.joinToString { "clear %.0f sharp %.0f compact %.0f spread %.0f".format(it.clarityDb, it.sharpnessDb, it.compactDb, it.spreadDb) })
+
     @Test fun roomTuneNoticesBadRecordings() {
         val flat = EqSettings(enabled = false)
         assertEquals(RoomTune.Problem.SILENT, RoomTune.analyse(FloatArray(RoomTune.recordFrames)).problem)
@@ -337,6 +350,16 @@ class CoreTest {
         assertEquals(RoomTune.Problem.TOO_LOUD, RoomTune.analyse(room(flat, 0.3, 0.001, 6.0).let { a -> FloatArray(a.size) { a[it].coerceIn(-1f, 1f) } }).problem)
         // One silent speaker, as with a mono or broken channel, still leaves the other to measure.
         assertEquals(1, RoomTune.analyse(room(flat, 0.3, 0.002, 0.5, 0.0)).speakers.size)
+        // Beeps or a passing voice must not be taken for speakers.
+        for ((hz, every, long) in listOf(Triple(1000.0, 1.0, 0.1), Triple(440.0, 0.5, 0.25), Triple(600.0, 1.7, 0.02))) {
+            val beeps = FloatArray(RoomTune.recordFrames) { i -> val t = i / 48000.0; (if (t % every < long) 0.3 * sin(2 * PI * hz * t) + 0.1 * sin(2 * PI * hz * 3.1 * t) else 0.0).toFloat() }
+            val s = RoomTune.analyse(beeps); tell("beeps $hz", s); assertEquals(RoomTune.Problem.TOO_QUIET, s.problem)
+            val over = room(flat, 0.3, 0.002, 0.5); for (i in over.indices) over[i] += beeps[i] * 0.3f
+            val o = RoomTune.analyse(over); println("  over beeps: ${o.speakers.map { "%.0f".format(it.sharpnessDb) }}"); assertEquals(2, o.speakers.size)
+        }
+        for ((n, g) in listOf(0.002 to 0.5, 0.02 to 0.3, 0.05 to 0.3)) tell("noise $n", RoomTune.analyse(room(flat, 0.3, n, g)))
+        val boomy = EqSettings(graphicOn = false, parametricOn = true, bands = listOf(ParamBand(FilterType.PEAK, 70f, 12f, 4f), ParamBand(FilterType.LOW_PASS, 9000f, 0f, 0.7f), ParamBand(FilterType.PEAK, 1500f, -9f, 3f)))
+        for ((sec, ratio) in listOf(0.3 to 1.0, 0.6 to 4.0, 1.0 to 10.0)) { val s = RoomTune.analyse(echoey(room(boomy, 0.3, 0.004, 0.25), sec, ratio)); tell("echo $sec s x$ratio", s); assertEquals(2, s.speakers.size) }
         // Noise as loud as the test sound is still separated from it.
         assertNull(RoomTune.analyse(room(flat, 0.3, 0.05, 0.3)).problem)
     }

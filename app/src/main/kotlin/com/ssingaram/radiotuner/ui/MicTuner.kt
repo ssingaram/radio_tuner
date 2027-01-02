@@ -55,7 +55,7 @@ class MicTuner(private val scope: CoroutineScope, private val mic: RoomMic) {
                 val spot = withContext(Dispatchers.Default) { RoomTune.analyse(rec) }
                 val bad = when (spot.problem) {
                     RoomTune.Problem.SILENT -> "The microphone heard nothing at all. Check that Android's microphone switch is on and no call is running."
-                    RoomTune.Problem.TOO_QUIET -> "The test sound was too quiet to measure. Turn the volume up, or make the place quieter, and try this spot again."
+                    RoomTune.Problem.TOO_QUIET -> "The test sound couldn't be heard clearly. Turn the volume up, or make the place quieter, and try this spot again."
                     RoomTune.Problem.TOO_LOUD -> "The sound was too loud for the microphone. Turn the volume down a little and try this spot again."
                     null -> null
                 }

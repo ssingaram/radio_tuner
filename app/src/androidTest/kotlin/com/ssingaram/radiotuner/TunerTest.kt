@@ -302,7 +302,7 @@ class TunerTest {
         while (vm.mic.state.value.busy) { assertTrue("measurement ends", SystemClock.elapsedRealtime() < end); Thread.sleep(200) }
         val m = vm.mic.state.value
         android.util.Log.i("TunerTest", "real path: ${m.problem} ${m.spots.size}")
-        assertTrue("${m.problem}", m.spots.isEmpty() && (m.problem.orEmpty().startsWith("The microphone heard nothing") || m.problem.orEmpty().startsWith("The test sound was too quiet")))
+        assertTrue("${m.problem} ${m.spots.flatMap { x -> x.heard.map { it.sharpnessDb to it.clarityDb } }}", m.spots.isEmpty() && (m.problem.orEmpty().startsWith("The microphone heard nothing") || m.problem.orEmpty().startsWith("The test sound couldn't be heard")))
         assertTrue("equalizer comes back", !SystemEqService.hold.value)
         main { app.tuner.store.systemEq.set(SystemEqMode.OFF); SystemEqService.sync(app); vm.closeMicTune() }
     }
